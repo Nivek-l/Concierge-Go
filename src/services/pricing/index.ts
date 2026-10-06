@@ -108,6 +108,10 @@ export function computeTotal(breakdown: Omit<QuoteBreakdown, 'totalKobo' | 'agen
   )
 }
 
+export * from './engine'
+export * from './task-input'
+export * from './estimate'
+
 export interface QuoteValidationIssue {
   field: string
   message: string

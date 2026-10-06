@@ -225,6 +225,12 @@ export const createQuoteSchema = z
     additionalFeeNaira: nairaAmountSchema.default(0),
     additionalFeeNote: optionalText(240),
     notes: optionalText(1000),
+    pricingSnapshot: optionalText(10_000),
+    pricingConfidence: z.enum(['unknown', 'low', 'medium', 'high']).optional().nullable(),
+    requiresManualReview: z.preprocess(
+      (value) => value === 'true' || value === true,
+      z.boolean(),
+    ).default(false),
     expiresInHours: z.coerce.number().int().min(1).max(168).default(48),
   })
   .refine((data) => data.serviceFeeNaira > 0, {

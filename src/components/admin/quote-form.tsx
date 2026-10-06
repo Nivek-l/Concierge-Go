@@ -21,7 +21,13 @@ export function QuoteForm({
   suggested,
 }: {
   taskId: string
-  suggested?: { serviceFeeNaira: number; serviceChargeNaira: number }
+  suggested?: {
+    serviceFeeNaira: number
+    serviceChargeNaira: number
+    confidence?: 'unknown' | 'low' | 'medium' | 'high'
+    requiresManualReview?: boolean
+    reasons?: string[]
+  }
 }) {
   const router = useRouter()
   const [serviceFee, setServiceFee] = useState(String(suggested?.serviceFeeNaira ?? ''))
@@ -56,7 +62,31 @@ export function QuoteForm({
   return (
     <form action={formAction} className="space-y-4">
       <input type="hidden" name="taskId" value={taskId} />
+      <input
+        type="hidden"
+        name="pricingSnapshot"
+        value={suggested ? JSON.stringify(suggested) : ''}
+      />
+      <input type="hidden" name="pricingConfidence" value={suggested?.confidence ?? ''} />
+      <input
+        type="hidden"
+        name="requiresManualReview"
+        value={String(Boolean(suggested?.requiresManualReview))}
+      />
       <FormError message={state && !state.ok ? state.error : null} />
+
+      {suggested?.requiresManualReview ? (
+        <div className="rounded-lg border border-warning/30 bg-warning-subtle/40 p-3 text-sm">
+          <p className="font-medium">Transport fare needs operations confirmation</p>
+          <p className="mt-1 text-muted-foreground">
+            The route is new or has no reliable observations. Enter the locally confirmed transport amount before sending.
+          </p>
+        </div>
+      ) : suggested?.confidence ? (
+        <p className="text-xs text-muted-foreground">
+          Transport data confidence: <span className="font-medium capitalize">{suggested.confidence}</span>
+        </p>
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Field name="serviceFeeNaira" label="Service fee (₦)" required error={fieldErrors?.serviceFeeNaira}>

@@ -77,6 +77,10 @@ export type AttachmentKind = 'request' | 'dispute'
 
 export type AssignmentStatus = 'active' | 'released' | 'reassigned' | 'completed'
 
+export type PricingCategory = 'grocery' | 'document' | 'parcel' | 'inspection'
+export type TaskStructure = 'one_off' | 'follow_up' | 'multi_stop'
+export type FareConfidence = 'unknown' | 'low' | 'medium' | 'high'
+
 export const PAYOUT_STATUSES = ['pending', 'approved', 'paid', 'held', 'cancelled'] as const
 export type PayoutStatus = (typeof PAYOUT_STATUSES)[number]
 
@@ -197,6 +201,10 @@ export interface TaskRow {
   budget_kobo: number | null
   requires_proof: boolean
   interpretation: TaskInterpretationRecord | null
+  task_structure: TaskStructure
+  expected_waiting_minutes: number | null
+  item_count: number | null
+  additional_stops: number
   is_demo: boolean
   submitted_at: string | null
   reviewed_at: string | null
@@ -250,11 +258,61 @@ export interface TaskQuoteRow {
   platform_fee_kobo: number
   total_kobo: number
   agent_payout_kobo: number
+  pricing_snapshot: Json | null
+  pricing_confidence: FareConfidence | null
+  requires_manual_review: boolean
   status: QuoteStatus
   notes: string | null
   expires_at: string
   responded_at: string | null
   decline_reason: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface PricingProfileRow {
+  id: string
+  category: PricingCategory
+  base_price_kobo: number
+  included_waiting_minutes: number
+  waiting_block_minutes: number
+  waiting_block_price_kobo: number
+  additional_stop_price_kobo: number
+  follow_up_execution_price_kobo: number
+  quick_band_price_kobo: number
+  standard_band_price_kobo: number
+  extended_band_price_kobo: number
+  bulky_handling_price_kobo: number
+  fragile_handling_price_kobo: number
+  standard_inspection_price_kobo: number
+  extended_inspection_price_kobo: number
+  active: boolean
+  updated_at: string
+}
+
+export interface TransportZoneRow {
+  id: string
+  city_id: string
+  name: string
+  normalized_name: string
+  latitude: number | null
+  longitude: number | null
+  radius_metres: number
+  active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface TransportRouteRow {
+  id: string
+  origin_zone_id: string
+  destination_zone_id: string
+  low_fare_kobo: number | null
+  typical_fare_kobo: number | null
+  high_fare_kobo: number | null
+  sample_count: number
+  confidence: FareConfidence
+  last_observed_at: string | null
   created_at: string
   updated_at: string
 }

@@ -81,6 +81,14 @@ export async function createQuoteAction(
 
     const expiresAt = new Date(Date.now() + input.expiresInHours * 60 * 60 * 1000).toISOString()
     const serviceCharge = splitServiceCharge(input.serviceChargeNaira)
+    let pricingSnapshot: Record<string, unknown> | null = null
+    if (input.pricingSnapshot) {
+      try {
+        pricingSnapshot = JSON.parse(input.pricingSnapshot) as Record<string, unknown>
+      } catch {
+        return actionError('The pricing suggestion is no longer valid. Refresh and try again.')
+      }
+    }
 
     const { data: quote, error } = await supabase
       .from('task_quotes')
@@ -94,6 +102,9 @@ export async function createQuoteAction(
         platform_fee_kobo: serviceCharge.taskExecutionFeeKobo,
         // Transportation is included in this 60% payout, not added on top.
         agent_payout_kobo: serviceCharge.agentPayoutKobo,
+        pricing_snapshot: pricingSnapshot,
+        pricing_confidence: input.pricingConfidence,
+        requires_manual_review: input.requiresManualReview,
         status: 'sent',
         notes: input.notes,
         expires_at: expiresAt,

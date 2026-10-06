@@ -13,7 +13,7 @@ import {
   getTaskParticipants,
 } from '@/database/tasks'
 import { formatFriendlyDate, formatNaira, formatPhone } from '@/lib/format'
-import { suggestQuote } from '@/services/pricing'
+import { estimateTaskPrice, suggestQuote } from '@/services/pricing'
 import { TaskLiveMap } from '@/components/tasks/task-live-map'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -61,7 +61,8 @@ export default async function AdminTaskDetailPage({
     getTaskLiveLocation(id),
   ])
 
-  const suggested = suggestQuote({
+  const dynamicSuggestion = await estimateTaskPrice(task, category)
+  const suggested = dynamicSuggestion ? null : suggestQuote({
     baseServiceFeeKobo: category.typical_service_fee_kobo,
     urgency: task.urgency,
     complexity: task.interpretation?.complexity,
@@ -135,10 +136,16 @@ export default async function AdminTaskDetailPage({
               <CardContent>
                 <QuoteForm
                   taskId={id}
-                  suggested={{
-                    serviceFeeNaira: suggested.serviceFeeKobo / 100,
+                  suggested={dynamicSuggestion ? {
+                    serviceFeeNaira: dynamicSuggestion.executionPriceKobo / 100,
+                    serviceChargeNaira: dynamicSuggestion.transportPriceKobo / 100,
+                    confidence: dynamicSuggestion.confidence,
+                    requiresManualReview: dynamicSuggestion.requiresManualReview,
+                    reasons: dynamicSuggestion.reasons,
+                  } : {
+                    serviceFeeNaira: suggested!.serviceFeeKobo / 100,
                     serviceChargeNaira:
-                      (suggested.transportFeeKobo + suggested.platformFeeKobo) / 100,
+                      (suggested!.transportFeeKobo + suggested!.platformFeeKobo) / 100,
                   }}
                 />
               </CardContent>
