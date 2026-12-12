@@ -36,12 +36,12 @@ function parseDate(text: string): string | null {
 
 function detectCitySlug(text: string) {
   const cities: Array<[RegExp, string]> = [
-    [/\\bport\\s+harcourt\\b/i, 'port-harcourt'],
-    [/\\bcalabar\\b/i, 'calabar'],
-    [/\\buyo\\b/i, 'uyo'],
-    [/\\blagos\\b/i, 'lagos'],
-    [/\\babuja\\b/i, 'abuja'],
-    [/\\benugu\\b/i, 'enugu'],
+    [/\bport\s+harcourt\b/i, 'port-harcourt'],
+    [/\bcalabar\b/i, 'calabar'],
+    [/\buyo\b/i, 'uyo'],
+    [/\blagos\b/i, 'lagos'],
+    [/\babuja\b/i, 'abuja'],
+    [/\benugu\b/i, 'enugu'],
   ]
   return cities.find(([pattern]) => pattern.test(text))?.[1] ?? 'calabar'
 }
