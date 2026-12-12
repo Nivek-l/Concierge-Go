@@ -163,6 +163,7 @@ export default async function AdminTaskDetailPage({
                   candidates={candidates}
                   currentAgentId={detail.assignment?.agent_id}
                   agentPayoutKobo={detail.assignment?.agent_payout_kobo ?? acceptedQuote?.agent_payout_kobo}
+                  taskContext={{ urgency: task.urgency, location_area: task.location_area, city_id: task.city_id, requires_proof: task.requires_proof }}
                 />
               </CardContent>
             </Card>
