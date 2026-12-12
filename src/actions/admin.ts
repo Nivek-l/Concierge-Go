@@ -243,12 +243,13 @@ export async function assignAgentAction(
       return actionError('That agent is currently unavailable for new tasks.')
     }
 
-    const { count: activeCount } = await supabase
+    const { count: activeCount, error: activeCountError } = await supabase
       .from('task_assignments')
       .select('id', { count: 'exact', head: true })
       .eq('agent_id', agentId)
       .eq('status', 'active')
 
+    if (activeCountError) throw activeCountError
     if ((activeCount ?? 0) >= (agent.max_active_tasks as number)) {
       return actionError('That agent is already at their active task limit.')
     }
