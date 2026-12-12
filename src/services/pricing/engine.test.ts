@@ -91,3 +91,15 @@ test('rejects negative or non-finite route fares', () => {
     /route fare/,
   )
 })
+
+test('requires manual route review for additional stops without separate route legs', () => {
+  const result = priceTask({
+    category: 'document',
+    structure: 'multi_stop',
+    additionalStops: 2,
+    journeys: [{ originZoneId: 'a', destinationZoneId: 'b', typicalFareKobo: 50_000, sampleCount: 20 }],
+  }, profile)
+
+  assert.equal(result.requiresManualReview, true)
+  assert.ok(result.reasons.some((reason) => reason.includes('each additional stop')))
+})
