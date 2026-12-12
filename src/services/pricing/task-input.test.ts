@@ -5,6 +5,7 @@ import {
   inferAdditionalStops,
   inferExpectedWaitingMinutes,
   inferInspectionLevel,
+  inferItemCount,
   inferParcelHandling,
   inferTaskStructure,
   pricingCategoryFor,
@@ -37,6 +38,13 @@ test('detects fragile parcels and extended property inspections', () => {
   assert.equal(
     inferInspectionLevel({ description: 'Please provide a comprehensive full report.', additional_instructions: null }),
     'extended',
+  )
+})
+
+test('extracts grocery quantities from common units', () => {
+  assert.equal(
+    inferItemCount({ description: 'Buy 6 bottles of water and 2 bags of rice.', additional_instructions: null }),
+    6,
   )
 })
 
