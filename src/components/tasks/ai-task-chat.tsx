@@ -63,7 +63,11 @@ export function AiTaskChat() {
         setMessages(cleaned)
       }
     } catch {
-      sessionStorage.removeItem(AI_CHAT_STORAGE_KEY)
+      try {
+        sessionStorage.removeItem(AI_CHAT_STORAGE_KEY)
+      } catch {
+        // Storage may be unavailable in private browsing.
+      }
     }
   }, [])
 
@@ -86,6 +90,7 @@ export function AiTaskChat() {
     setMessages(nextMessages)
     setInput('')
     setDraft(null)
+    setDraftFallback(false)
     setIsSending(true)
 
     requestAnimationFrame(() => endRef.current?.scrollIntoView({ behavior: 'smooth' }))
@@ -132,8 +137,12 @@ export function AiTaskChat() {
 
   function continueToForm() {
     if (!draft) return
-    sessionStorage.setItem(AI_TASK_DRAFT_STORAGE_KEY, JSON.stringify(draft))
-    router.push('/tasks/new?source=ai')
+    try {
+      sessionStorage.setItem(AI_TASK_DRAFT_STORAGE_KEY, JSON.stringify(draft))
+      router.push('/tasks/new?source=ai')
+    } catch {
+      toast.error('Your browser could not save the request draft. Please allow session storage and try again.')
+    }
   }
 
   return (
