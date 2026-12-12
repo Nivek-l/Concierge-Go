@@ -224,8 +224,12 @@ export function priceTask(input: PriceTaskInput, profile: PricingProfile): Prici
     : legs.reduce<FareConfidence>((lowest, leg) =>
         CONFIDENCE_RANK[leg.confidence] < CONFIDENCE_RANK[lowest] ? leg.confidence : lowest,
       'high')
-  const taskExpenseKobo = Math.max(0, input.taskExpenseKobo ?? 0)
-  const paymentHandlingFeeKobo = Math.max(0, input.paymentHandlingFeeKobo ?? 0)
+  const taskExpenseKobo = input.taskExpenseKobo ?? 0
+  const paymentHandlingFeeKobo = input.paymentHandlingFeeKobo ?? 0
+  if (!Number.isFinite(taskExpenseKobo) || taskExpenseKobo < 0 ||
+      !Number.isFinite(paymentHandlingFeeKobo) || paymentHandlingFeeKobo < 0) {
+    throw new Error('Task expenses and payment fees must be finite, non-negative amounts in kobo.')
+  }
 
   return {
     executionPriceKobo,
