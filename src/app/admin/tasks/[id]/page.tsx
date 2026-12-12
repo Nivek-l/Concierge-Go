@@ -227,11 +227,37 @@ export default async function AdminTaskDetailPage({
               </dl>
 
               {task.interpretation ? (
-                <div className="flex flex-wrap gap-1.5 border-t pt-4">
-                  <Badge variant="info">AI read: {task.interpretation.task_summary}</Badge>
-                  <Badge variant="neutral">{task.interpretation.complexity} complexity</Badge>
-                  {task.interpretation.requires_proof ? (
-                    <Badge variant="neutral">Proof recommended</Badge>
+                <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="info">AI task analysis</Badge>
+                    <Badge variant="neutral">{task.interpretation.complexity} complexity</Badge>
+                    <Badge variant="neutral">{Math.round(task.interpretation.confidence * 100)}% confidence</Badge>
+                    {task.interpretation.requires_proof ? (
+                      <Badge variant="neutral">Proof recommended</Badge>
+                    ) : null}
+                    {task.interpretation.suggested_urgency !== 'standard' ? (
+                      <Badge variant="warning">Suggested {task.interpretation.suggested_urgency}</Badge>
+                    ) : null}
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold">{task.interpretation.task_summary}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      AI-assisted triage helps operations understand the work before quoting or assigning it.
+                    </p>
+                  </div>
+                  {task.interpretation.suggested_actions?.length ? (
+                    <div>
+                      <p className="text-xs font-semibold">Likely actions</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {task.interpretation.suggested_actions.join(' · ')}
+                      </p>
+                    </div>
+                  ) : null}
+                  {task.interpretation.notes ? (
+                    <div>
+                      <p className="text-xs font-semibold">Operations checks</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{task.interpretation.notes}</p>
+                    </div>
                   ) : null}
                 </div>
               ) : null}
