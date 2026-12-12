@@ -218,7 +218,9 @@ export function priceTask(input: PriceTaskInput, profile: PricingProfile): Prici
   const legs = input.journeys.map(priceLeg)
   const knownTransport = legs.reduce((sum, leg) => sum + (leg.fareKobo ?? 0), 0)
   const missingMultiStopCount = input.structure === 'multi_stop' && (input.additionalStops ?? 0) < 1
-  const requiresManualReview = legs.some((leg) => leg.requiresManualReview) || missingMultiStopCount
+  const multiStopRouteReview = input.structure === 'multi_stop' && (input.additionalStops ?? 0) > 0
+  const requiresManualReview =
+    legs.some((leg) => leg.requiresManualReview) || missingMultiStopCount || multiStopRouteReview
   const confidence = legs.length === 0
     ? 'unknown'
     : legs.reduce<FareConfidence>((lowest, leg) =>
@@ -246,6 +248,7 @@ export function priceTask(input: PriceTaskInput, profile: PricingProfile): Prici
         ? ['one or more journey legs need an admin fare']
         : []),
       ...(missingMultiStopCount ? ['confirm the number of additional stops before quoting'] : []),
+      ...(multiStopRouteReview ? ['confirm transport fares for each additional stop before quoting'] : []),
     ],
     legs,
   }
