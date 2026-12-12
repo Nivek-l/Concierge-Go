@@ -37,39 +37,39 @@ const NUMBER_WORDS: Record<string, number> = {
 }
 
 function numberFromText(value: string) {
-  return /^\\d+$/.test(value) ? Number(value) : NUMBER_WORDS[value.toLowerCase()]
+  return /^\d+$/.test(value) ? Number(value) : NUMBER_WORDS[value.toLowerCase()]
 }
 
 export function inferAdditionalStops(task: Pick<TaskRow, 'description' | 'additional_instructions'>) {
   const text = `${task.description} ${task.additional_instructions ?? ''}`.toLowerCase()
-  const explicitAdditional = text.match(/\\b(\\d+|two|three|four|five|six|seven|eight|nine)\\s+additional stops?\\b/)
+  const explicitAdditional = text.match(/\b(\d+|two|three|four|five|six|seven|eight|nine)\s+additional stops?\b/)
   if (explicitAdditional) return numberFromText(explicitAdditional[1])
 
-  const totalStops = text.match(/\\b(\\d+|two|three|four|five|six|seven|eight|nine)\\s+(?:stops?|locations?)\\b/)
+  const totalStops = text.match(/\b(\d+|two|three|four|five|six|seven|eight|nine)\s+(?:stops?|locations?)\b/)
   if (totalStops) return Math.max(0, numberFromText(totalStops[1]) - 1)
   return undefined
 }
 
 export function inferExpectedWaitingMinutes(task: Pick<TaskRow, 'description' | 'additional_instructions'>) {
   const text = `${task.description} ${task.additional_instructions ?? ''}`.toLowerCase()
-  const minutes = text.match(/\\b(?:wait|waiting|queue|queuing|stand in line)\\s+(?:for\\s+)?(\\d{1,3})\\s*(?:minutes?|mins?)\\b/)
+  const minutes = text.match(/\b(?:wait|waiting|queue|queuing|stand in line)\s+(?:for\s+)?(\d{1,3})\s*(?:minutes?|mins?)\b/)
   if (minutes) return Number(minutes[1])
-  const hours = text.match(/\\b(?:wait|waiting|queue|queuing)\\s+(?:for\\s+)?(\\d{1,2})\\s*hours?\\b/)
+  const hours = text.match(/\b(?:wait|waiting|queue|queuing)\s+(?:for\s+)?(\d{1,2})\s*hours?\b/)
   if (hours) return Number(hours[1]) * 60
   return undefined
 }
 
 export function inferParcelHandling(task: Pick<TaskRow, 'description' | 'additional_instructions'>): 'normal' | 'bulky' | 'fragile' {
   const text = `${task.description} ${task.additional_instructions ?? ''}`.toLowerCase()
-  if (/\\b(fragile|breakable|glassware|glass item)\\b/.test(text)) return 'fragile'
-  if (/\\b(bulky|heavy|oversized|furniture|large appliance)\\b/.test(text)) return 'bulky'
+  if (/\b(fragile|breakable|glassware|glass item)\b/.test(text)) return 'fragile'
+  if (/\b(bulky|heavy|oversized|furniture|large appliance)\b/.test(text)) return 'bulky'
   return 'normal'
 }
 
 export function inferInspectionLevel(task: Pick<TaskRow, 'description' | 'additional_instructions'>): 'basic' | 'standard' | 'extended' {
   const text = `${task.description} ${task.additional_instructions ?? ''}`.toLowerCase()
-  if (/\\b(comprehensive|full report|detailed inspection|structural inspection|multiple rooms)\\b/.test(text)) return 'extended'
-  if (/\\b(photos and video|video report|written report|condition report)\\b/.test(text)) return 'standard'
+  if (/\b(comprehensive|full report|detailed inspection|structural inspection|multiple rooms)\b/.test(text)) return 'extended'
+  if (/\b(photos and video|video report|written report|condition report)\b/.test(text)) return 'standard'
   return 'basic'
 }
 
