@@ -35,3 +35,10 @@ test('fallback draft rejects impossible calendar dates instead of storing them',
   assert.equal(draft.preferredDate, null)
   assert.ok(draft.missingFields.includes('Preferred date or time'))
 })
+
+test('does not silently change an explicitly requested city to Calabar', async () => {
+  const draft = await createFallbackTaskDraft([
+    { role: 'user', content: 'Please collect my transcript from the university in Uyo.' },
+  ])
+  assert.equal(draft.citySlug, 'uyo')
+})
