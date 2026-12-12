@@ -6,6 +6,7 @@ const CATEGORY_BY_SLUG: Record<string, PricingCategory> = {
   'documents-administration': 'document',
   'parcel-collection': 'parcel',
   'property-inspection': 'inspection',
+  'property-verification': 'inspection',
   'property-local-checks': 'inspection',
 }
 
