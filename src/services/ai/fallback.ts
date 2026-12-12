@@ -104,8 +104,10 @@ export function fallbackChatReply(history: AiChatMessage[]): string {
   if (!text.trim()) {
     return 'Tell me what you need done, and I’ll help organise it into a clear request. What would you like a Go Agent to handle?'
   }
-  if (!/\b(address|street|area|location|where|landmark|marian|watt|calabar)\b/.test(text)) {
-    return 'Got it. What is the exact place the Go Agent should visit or collect the item from? An address, area and nearby landmark would help.'
+  const hasPickupPoint = /\b(from|at|near|inside|visit|go to|pick up at|collect from)\b/.test(text)
+  const hasPlaceDetail = /\b(address|street|area|landmark|marian|watt|ekorinim|state housing|8 miles)\b/.test(text)
+  if (!hasPickupPoint || !hasPlaceDetail) {
+    return 'Got it. What is the exact place the Go Agent should visit or collect the item from? Please share the street or venue, area and a nearby landmark if you have them.'
   }
   if (/\b(deliver|drop\s?off|take\s+(?:it|this|them)\s+to|bring\s+(?:it|this|them)\s+to|send\s+to)\b/.test(text) &&
       !/\b(destination|deliver to|drop off at|take it to|bring it to)\b/.test(text)) {
