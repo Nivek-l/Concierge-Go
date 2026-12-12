@@ -42,3 +42,10 @@ test('does not silently change an explicitly requested city to Calabar', async (
   ])
   assert.equal(draft.citySlug, 'uyo')
 })
+
+test('does not mistake a city mention for a usable pickup address', () => {
+  assert.match(
+    fallbackChatReply([{ role: 'user', content: 'Please collect a document in Calabar.' }]),
+    /exact place/i,
+  )
+})
