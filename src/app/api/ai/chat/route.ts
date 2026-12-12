@@ -4,7 +4,7 @@ import { requireCustomerAction } from '@/lib/auth'
 import { getAiProvider } from '@/lib/env'
 import { logError } from '@/lib/errors'
 import { chatWithOpenRouter } from '@/services/ai/openrouter'
-import { cleanAiChatReply, TOOL_CALL_FALLBACK } from '@/services/ai/sanitize'
+import { cleanAiChatReply } from '@/services/ai/sanitize'
 import { fallbackChatReply } from '@/services/ai/fallback'
 import type { AiChatMessage } from '@/services/ai/types'
 
@@ -40,7 +40,8 @@ export async function POST(request: Request) {
 
     if (getAiProvider() === 'openrouter') {
       try {
-        const reply = cleanAiChatReply(await chatWithOpenRouter(messages)) || TOOL_CALL_FALLBACK
+        const reply = cleanAiChatReply(await chatWithOpenRouter(messages))
+        if (!reply) throw new Error('OpenRouter returned no customer-facing text.')
         return NextResponse.json({ reply, provider: 'openrouter', fallback: false })
       } catch (error) {
         logError('api.ai.chat.openrouterFallback', error)
