@@ -5,6 +5,7 @@ import {
   Camera,
   MapPin,
   ShieldCheck,
+  Sparkles,
   Wallet,
   type LucideIcon,
 } from 'lucide-react'
@@ -61,8 +62,8 @@ export default async function HomePage() {
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
                 <Button asChild size="lg">
                   <Link href="/tasks/new">
-                    Request a Task
-                    <ArrowRight aria-hidden />
+                    Describe your task with AI
+                    <Sparkles aria-hidden />
                   </Link>
                 </Button>
                 <Button asChild size="lg" variant="outline">
