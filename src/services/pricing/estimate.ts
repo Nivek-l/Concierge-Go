@@ -74,6 +74,8 @@ export async function estimateTaskPrice(
   const typedZones = (zones ?? []) as TransportZoneRow[]
   const origin = matchZone(typedZones, task.location_area)
   const destination = matchZone(typedZones, task.destination_area)
+  const inferredStructure = inferTaskStructure(task)
+  const structure = task.task_structure === 'one_off' ? inferredStructure : task.task_structure
   const journeys: JourneyLegInput[] = []
 
   if (task.destination_required) {
@@ -96,6 +98,26 @@ export async function estimateTaskPrice(
       highFareKobo: route?.high_fare_kobo ?? null,
       sampleCount: route?.sample_count ?? 0,
     })
+
+    // A return visit is a separate route observation. Never assume the
+    // outbound fare is identical in the opposite direction.
+    if (structure === 'follow_up' && origin && destination && origin.id !== destination.id) {
+      const { data: returnRoute, error: returnRouteError } = await supabase
+        .from('transport_routes')
+        .select('*')
+        .eq('origin_zone_id', destination.id)
+        .eq('destination_zone_id', origin.id)
+        .maybeSingle()
+      if (returnRouteError) throw returnRouteError
+      journeys.push({
+        originZoneId: destination.id,
+        destinationZoneId: origin.id,
+        typicalFareKobo: (returnRoute as TransportRouteRow | null)?.typical_fare_kobo ?? null,
+        lowFareKobo: (returnRoute as TransportRouteRow | null)?.low_fare_kobo ?? null,
+        highFareKobo: (returnRoute as TransportRouteRow | null)?.high_fare_kobo ?? null,
+        sampleCount: (returnRoute as TransportRouteRow | null)?.sample_count ?? 0,
+      })
+    }
   } else {
     // Mobilisation is deliberately an assignment concern. A task with no
     // customer-defined journey receives no invented per-kilometre charge.
@@ -106,14 +128,6 @@ export async function estimateTaskPrice(
       sampleCount: 0,
     })
   }
-
-  const inferredStructure = inferTaskStructure(task)
-  const structure = task.task_structure === 'one_off' ? inferredStructure : task.task_structure
-  if (structure === 'follow_up') journeys.push(...journeys.map((leg) => ({
-    ...leg,
-    originZoneId: leg.destinationZoneId,
-    destinationZoneId: leg.originZoneId,
-  })))
 
   return priceTask({
     category: pricingCategory,
