@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { inferTaskStructure, pricingCategoryFor } from './task-input'
+import {
+  inferAdditionalStops,
+  inferExpectedWaitingMinutes,
+  inferInspectionLevel,
+  inferParcelHandling,
+  inferTaskStructure,
+  pricingCategoryFor,
+} from './task-input'
 
 test('maps the live property-verification category to inspection pricing', () => {
   assert.equal(
@@ -10,10 +17,26 @@ test('maps the live property-verification category to inspection pricing', () =>
   )
 })
 
-test('recognises two stops and multiple locations', () => {
+test('recognises two stops and derives one additional stop', () => {
+  const task = { description: 'Collect the package from Marian and make two stops before delivery.', additional_instructions: null }
+  assert.equal(inferTaskStructure(task), 'multi_stop')
+  assert.equal(inferAdditionalStops(task), 1)
+})
+
+test('recognises explicit additional stops and waiting time', () => {
+  const task = { description: 'Queue for 45 minutes and make 2 additional stops.', additional_instructions: null }
+  assert.equal(inferAdditionalStops(task), 2)
+  assert.equal(inferExpectedWaitingMinutes(task), 45)
+})
+
+test('detects fragile parcels and extended property inspections', () => {
   assert.equal(
-    inferTaskStructure({ description: 'Collect the package from Marian and make two stops before delivery.', additional_instructions: null }),
-    'multi_stop',
+    inferParcelHandling({ description: 'Collect a fragile glass item.', additional_instructions: null }),
+    'fragile',
+  )
+  assert.equal(
+    inferInspectionLevel({ description: 'Please provide a comprehensive full report.', additional_instructions: null }),
+    'extended',
   )
 })
 
