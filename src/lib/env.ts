@@ -121,7 +121,12 @@ export function payoutModeSummary() {
 export type AiProvider = 'deterministic' | 'anthropic' | 'deepseek' | 'openrouter'
 
 export function getAiProvider(): AiProvider {
-  // Prefer the configured OpenRouter gateway when its key is present. Keep the\n  // deterministic interpreter as a zero-cost fallback for unconfigured deployments.\n  const requested = (process.env.AI_PROVIDER ?? (process.env.OPENROUTER_API_KEY ? 'openrouter' : 'deterministic')).toLowerCase()
+  // Prefer the configured OpenRouter gateway when its key is present. Keep the
+  // deterministic interpreter as a zero-cost fallback for unconfigured deployments.
+  const requested = (
+    process.env.AI_PROVIDER ??
+    (process.env.OPENROUTER_API_KEY ? 'openrouter' : 'deterministic')
+  ).toLowerCase()
   if (requested === 'openrouter' && process.env.OPENROUTER_API_KEY) return 'openrouter'
   if (requested === 'anthropic' && process.env.AI_API_KEY) return 'anthropic'
   if (requested === 'deepseek' && (process.env.DEEPSEEK_API_KEY || process.env.AI_API_KEY)) return 'deepseek'
