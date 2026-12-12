@@ -230,7 +230,9 @@ export default async function AdminTaskDetailPage({
               {task.interpretation ? (
                 <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="info">AI task analysis</Badge>
+                    <Badge variant="info">
+                      {task.interpretation.provider === 'deterministic' ? 'Rule-based task analysis' : 'AI task analysis'}
+                    </Badge>
                     <Badge variant="neutral">{task.interpretation.complexity} complexity</Badge>
                     <Badge variant="neutral">{Math.round(task.interpretation.confidence * 100)}% confidence</Badge>
                     {task.interpretation.requires_proof ? (
