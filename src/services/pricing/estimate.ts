@@ -1,5 +1,6 @@
 import { URGENCY_META } from '@/lib/constants'
 import { createClient } from '@/lib/supabase/server'
+import { logError } from '@/lib/errors'
 import type { PricingProfileRow, TaskCategoryRow, TaskRow, TransportRouteRow, TransportZoneRow } from '@/types/database'
 import { priceTask, type JourneyLegInput, type PricingDecision, type PricingProfile } from './engine'
 import { inferItemCount, inferTaskStructure, pricingCategoryFor } from './task-input'
@@ -56,7 +57,8 @@ export async function estimateTaskPrice(
   const pricingCategory = pricingCategoryFor(category)
   if (!pricingCategory) return null
 
-  const supabase = await createClient()
+  try {
+    const supabase = await createClient()
   const [profileResult, zonesResult] = await Promise.all([
     supabase.from('pricing_profiles').select('*').eq('category', pricingCategory).eq('active', true).maybeSingle(),
     task.city_id
@@ -123,4 +125,10 @@ export async function estimateTaskPrice(
     inspectionLevel: 'basic',
     journeys,
   }, toProfile(profile as PricingProfileRow))
+  } catch (error) {
+    // The admin screen retains its established manual quote suggestion if the
+    // optional route-pricing tables are unavailable or temporarily fail.
+    logError('pricing.estimateTaskPrice', error, { taskId: task.id, category: pricingCategory })
+    return null
+  }
 }
