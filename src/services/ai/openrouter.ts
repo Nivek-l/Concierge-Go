@@ -9,7 +9,7 @@ import {
   type TaskInterpretation,
   type TaskInterpreter,
 } from './types'
-import { cleanAiChatHistory, cleanAiChatReply, TOOL_CALL_FALLBACK } from './sanitize'
+import { cleanAiChatHistory, cleanAiChatReply } from './sanitize'
 
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions'
 
@@ -299,7 +299,9 @@ export async function chatWithOpenRouter(
     { operation: 'chat' },
   )
 
-  return cleanAiChatReply(reply) || TOOL_CALL_FALLBACK
+  const cleanedReply = cleanAiChatReply(reply)
+  if (!cleanedReply) throw new Error('OpenRouter returned no customer-facing text.')
+  return cleanedReply
 }
 
 function nullableString(
