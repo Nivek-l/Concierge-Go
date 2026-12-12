@@ -34,6 +34,18 @@ function parseDate(text: string): string | null {
     : null
 }
 
+function detectCitySlug(text: string) {
+  const cities: Array<[RegExp, string]> = [
+    [/\\bport\\s+harcourt\\b/i, 'port-harcourt'],
+    [/\\bcalabar\\b/i, 'calabar'],
+    [/\\buyo\\b/i, 'uyo'],
+    [/\\blagos\\b/i, 'lagos'],
+    [/\\babuja\\b/i, 'abuja'],
+    [/\\benugu\\b/i, 'enugu'],
+  ]
+  return cities.find(([pattern]) => pattern.test(text))?.[1] ?? 'calabar'
+}
+
 function parseTimeSlot(text: string): string | null {
   if (/\b(morning|before noon)\b/i.test(text)) return 'Morning (8am – 12pm)'
   if (/\b(afternoon|after noon)\b/i.test(text)) return 'Afternoon (12pm – 4pm)'
@@ -71,7 +83,7 @@ export async function createFallbackTaskDraft(history: AiChatMessage[]): Promise
     description,
     categorySlug,
     urgency: interpretation.suggestedUrgency,
-    citySlug: 'calabar',
+    citySlug: detectCitySlug(description),
     locationAddress: '',
     locationArea: null,
     locationLandmark: null,
