@@ -26,7 +26,7 @@ export function inferTaskStructure(task: Pick<TaskRow, 'description' | 'addition
   if (/follow[ -]?up|return (?:on|next|later)|come back|collect (?:it )?(?:tomorrow|later|next)/.test(text)) {
     return 'follow_up'
   }
-  if (/multiple (?:stop|location)|several (?:stop|location)|\b(?:two|three|four|five|six|seven|eight|nine|[2-9])\s+(?:stops?|locations?)\b/.test(text)) {
+  if (/multiple (?:stop|location)|several (?:stop|location)|\b(?:two|three|four|five|six|seven|eight|nine|\\d+)\s+(?:stops?|locations?)\b/.test(text)) {
     return 'multi_stop'
   }
   return 'one_off'
