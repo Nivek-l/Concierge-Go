@@ -142,6 +142,7 @@ export default async function AdminTaskDetailPage({
                     confidence: dynamicSuggestion.confidence,
                     requiresManualReview: dynamicSuggestion.requiresManualReview,
                     reasons: dynamicSuggestion.reasons,
+                    snapshot: dynamicSuggestion,
                   } : {
                     serviceFeeNaira: suggested!.serviceFeeKobo / 100,
                     serviceChargeNaira:
