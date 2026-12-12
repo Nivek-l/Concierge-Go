@@ -82,9 +82,9 @@ export function AssignAgentPanel({
   return (
     <div className="space-y-4">
       <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs text-muted-foreground">
-        <p className="font-semibold text-foreground">AI-assisted agent matching</p>
+        <p className="font-semibold text-foreground">Smart agent matching</p>
         <p className="mt-1">
-          Candidates are ranked by service-area fit, availability, workload, customer ratings and
+          The matching algorithm ranks candidates by service-area fit, availability, workload, customer ratings and
           task history. Operations still makes the final assignment.
         </p>
       </div>
