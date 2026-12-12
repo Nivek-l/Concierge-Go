@@ -112,101 +112,131 @@ function getApiKey() {
   return value
 }
 
+type AiOperation = 'chat' | 'draft' | 'interpret'
+
+function getModelCandidates(primary: string, operation: AiOperation): string[] {
+  const operationFallbacks =
+    operation === 'chat'
+      ? process.env.OPENROUTER_CHAT_FALLBACK_MODELS
+      : process.env.OPENROUTER_TASK_FALLBACK_MODELS
+  const sharedFallbacks = process.env.OPENROUTER_FALLBACK_MODELS
+
+  const configured = [primary, operationFallbacks, sharedFallbacks]
+    .filter(Boolean)
+    .flatMap((value) => (value || '').split(','))
+    .map((model) => model.trim())
+    .filter(Boolean)
+
+  return [...new Set(configured)]
+}
+
+function logModelAttempt(
+  operation: AiOperation,
+  model: string,
+  outcome: 'success' | 'failure',
+  durationMs: number,
+  detail?: string,
+) {
+  // Never log prompts, customer task details, API keys, or model responses.
+  const event = {
+    event: 'concierge_ai_model_attempt',
+    operation,
+    model,
+    outcome,
+    durationMs,
+    ...(detail ? { detail } : {}),
+  }
+
+  if (outcome === 'failure') console.warn('[Concierge Go AI]', event)
+  else console.info('[Concierge Go AI]', event)
+}
+
 async function callOpenRouter(
   messages: AiChatMessage[],
   options: {
     json?: boolean
     maxTokens?: number
     model?: string
+    operation?: AiOperation
   } = {},
 ): Promise<string> {
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS)
+  const operation = options.operation || 'chat'
+  const models = getModelCandidates(options.model || CHAT_MODEL, operation)
+  let lastError: unknown
 
-  try {
-    const response = await fetch(OPENROUTER_URL, {
-      method: 'POST',
-      signal: controller.signal,
-      headers: {
-        Authorization: `Bearer ${getApiKey()}`,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        'HTTP-Referer':
-          process.env.NEXT_PUBLIC_APP_URL ||
-          'https://conciege-go-web.vercel.app',
-        'X-OpenRouter-Title': 'Concierge-Go',
-      },
-      body: JSON.stringify({
-        model: options.model || CHAT_MODEL,
-        messages,
-        max_tokens: options.maxTokens ?? 900,
-        ...(options.json
-          ? {
-              response_format: {
-                type: 'json_object',
-              },
-              reasoning: {
-                effort: 'none',
-              }
-            }
-          : {}),
-      }),
-    })
-
-    const contentType =
-      response.headers.get('content-type') || 'unknown'
-
-    const raw = await response.text()
-
-    if (!response.ok) {
-      throw new Error(
-        `OpenRouter returned ${response.status}; type=${contentType}; body=${raw.slice(
-          0,
-          300,
-        )}`,
-      )
-    }
-
-    if (!contentType.includes('application/json')) {
-      throw new Error(
-        `OpenRouter returned non-JSON content; status=${response.status}; type=${contentType}; url=${response.url}; body=${raw.slice(
-          0,
-          300,
-        )}`,
-      )
-    }
-
-    let payload: OpenRouterResponse
+  for (const model of models) {
+    const controller = new AbortController()
+    const startedAt = Date.now()
+    const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS)
 
     try {
-      payload = JSON.parse(raw) as OpenRouterResponse
-    } catch {
-      throw new Error(
-        `OpenRouter returned invalid JSON; status=${response.status}; body=${raw.slice(
-          0,
-          300,
-        )}`,
-      )
+      const response = await fetch(OPENROUTER_URL, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          Authorization: 'Bearer ' + getApiKey(),
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'HTTP-Referer':
+            process.env.NEXT_PUBLIC_APP_URL || 'https://conciergego.vercel.app',
+          'X-OpenRouter-Title': 'Concierge-Go',
+        },
+        body: JSON.stringify({
+          model,
+          messages,
+          max_tokens: options.maxTokens ?? 900,
+          ...(options.json
+            ? {
+                response_format: { type: 'json_object' },
+                reasoning: { effort: 'none' },
+              }
+            : {}),
+        }),
+      })
+
+      const contentType = response.headers.get('content-type') || 'unknown'
+      const raw = await response.text()
+
+      if (!response.ok) {
+        throw new Error(
+          'OpenRouter returned ' + response.status + '; type=' + contentType +
+          '; body=' + raw.slice(0, 180),
+        )
+      }
+
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          'OpenRouter returned non-JSON content; status=' + response.status +
+          '; type=' + contentType,
+        )
+      }
+
+      let payload: OpenRouterResponse
+      try {
+        payload = JSON.parse(raw) as OpenRouterResponse
+      } catch {
+        throw new Error('OpenRouter returned invalid JSON; status=' + response.status)
+      }
+
+      const reply = payload.choices?.[0]?.message?.content?.trim()
+      if (!reply) throw new Error('OpenRouter returned no assistant message.')
+
+      logModelAttempt(operation, model, 'success', Date.now() - startedAt)
+      return reply
+    } catch (error) {
+      lastError = error
+      const message = error instanceof Error ? error.message : 'Unknown provider error'
+      logModelAttempt(operation, model, 'failure', Date.now() - startedAt, message.slice(0, 180))
+    } finally {
+      clearTimeout(timeout)
     }
-
-    const text =
-      payload.choices?.[0]?.message?.content?.trim()
-
-    if (!text) {
-      throw new Error(
-        `OpenRouter returned no assistant message; body=${raw.slice(
-          0,
-          300,
-        )}`,
-      )
-    }
-
-    return text
-  } finally {
-    clearTimeout(timeout)
   }
-}
 
+  throw new Error(
+    'All configured OpenRouter models failed for ' + operation + '. ' +
+    (lastError instanceof Error ? lastError.message : 'Check provider configuration.'),
+  )
+}
 function parseJsonObject(
   text: string,
 ): Record<string, unknown> {
@@ -246,13 +276,16 @@ export async function chatWithOpenRouter(
       content: message.content.slice(0, 5000),
     }))
 
-  const reply = await callOpenRouter([
-    {
-      role: 'system',
-      content: CHAT_SYSTEM_PROMPT,
-    },
-    ...safeHistory,
-  ])
+  const reply = await callOpenRouter(
+    [
+      {
+        role: 'system',
+        content: CHAT_SYSTEM_PROMPT,
+      },
+      ...safeHistory,
+    ],
+    { operation: 'chat' },
+  )
 
   return cleanAiChatReply(reply) || TOOL_CALL_FALLBACK
 }
@@ -310,6 +343,7 @@ Resolve relative dates like tomorrow against this date.`,
       json: true,
       maxTokens: 1400,
       model: DRAFT_MODEL,
+      operation: 'draft',
     },
   )
 
@@ -513,6 +547,7 @@ export const openRouterInterpreter: TaskInterpreter = {
         json: true,
         maxTokens: 700,
         model: DRAFT_MODEL,
+        operation: 'interpret',
       },
     )
 
