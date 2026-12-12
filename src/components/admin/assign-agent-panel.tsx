@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CheckCircle2, MapPin, Star } from 'lucide-react'
+import { CheckCircle2, MapPin, Sparkles, Star } from 'lucide-react'
 
 import { assignAgentAction, reassignAgentAction } from '@/actions/admin'
 import { formatNaira, initials } from '@/lib/format'
@@ -13,35 +13,33 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/sonner'
 import type { AssignmentCandidate } from '@/types/domain'
+import type { TaskRow } from '@/types/database'
+import { rankCandidates } from '@/services/matching'
 
 export function AssignAgentPanel({
   taskId,
   candidates,
   currentAgentId,
   agentPayoutKobo,
+  taskContext,
 }: {
   taskId: string
   candidates: AssignmentCandidate[]
   currentAgentId?: string | null
   agentPayoutKobo?: number
+  taskContext: Pick<TaskRow, 'urgency' | 'location_area' | 'city_id' | 'requires_proof'>
 }) {
   const router = useRouter()
   const [selected, setSelected] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const [isPending, setPending] = useState(false)
 
-  const sorted = useMemo(
-    () =>
-      [...candidates].sort((a, b) => {
-        if (a.coversTaskArea !== b.coversTaskArea) return a.coversTaskArea ? -1 : 1
-        if (a.coversTaskCity !== b.coversTaskCity) return a.coversTaskCity ? -1 : 1
-        const aFull = a.activeTaskCount >= a.maxActiveTasks
-        const bFull = b.activeTaskCount >= b.maxActiveTasks
-        if (aFull !== bFull) return aFull ? 1 : -1
-        return b.rating - a.rating
-      }),
-    [candidates],
+  const ranked = useMemo(
+    () => rankCandidates(candidates, { task: taskContext }),
+    [candidates, taskContext],
   )
+  const recommendedAgentId =
+    ranked.find((entry) => entry.blockers.length === 0)?.candidate.agentId ?? null
 
   async function handleAssign() {
     if (!selected) {
@@ -83,12 +81,20 @@ export function AssignAgentPanel({
 
   return (
     <div className="space-y-4">
+      <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs text-muted-foreground">
+        <p className="font-semibold text-foreground">AI-assisted agent matching</p>
+        <p className="mt-1">
+          Candidates are ranked by service-area fit, availability, workload, customer ratings and
+          task history. Operations still makes the final assignment.
+        </p>
+      </div>
       <ul className="max-h-96 space-y-2 overflow-y-auto">
-        {sorted.map((candidate) => {
+        {ranked.map((entry) => {
+          const { candidate, reasons, blockers, score } = entry
           const isCurrent = candidate.agentId === currentAgentId
-          const isFull = candidate.activeTaskCount >= candidate.maxActiveTasks
-          const disabled = isCurrent || (isFull && !candidate.isAvailable)
+          const disabled = isCurrent || blockers.length > 0
           const active = selected === candidate.agentId
+          const recommended = candidate.agentId === recommendedAgentId
 
           return (
             <li key={candidate.agentId}>
@@ -112,6 +118,7 @@ export function AssignAgentPanel({
                     <p className="truncate text-sm font-semibold">{candidate.fullName}</p>
                     {isCurrent ? <Badge variant="progress">Current</Badge> : null}
                     {candidate.coversTaskArea ? <Badge variant="success">In area</Badge> : null}
+                    {recommended ? <Badge variant="info"><Sparkles className="mr-1 h-3 w-3" aria-hidden />Best match</Badge> : null}
                   </div>
                   <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                     <span className="flex items-center gap-0.5">
@@ -123,6 +130,14 @@ export function AssignAgentPanel({
                       {candidate.activeTaskCount}/{candidate.maxActiveTasks} active
                     </span>
                   </p>
+                  {!disabled && reasons.length > 0 ? (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {reasons.slice(0, 2).join(' · ')} · Match score {score}
+                    </p>
+                  ) : null}
+                  {blockers.length > 0 ? (
+                    <p className="mt-1 text-xs text-destructive">{blockers.join(' · ')}</p>
+                  ) : null}
                   {candidate.serviceAreas.length > 0 ? (
                     <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
                       <MapPin className="h-3 w-3 shrink-0" aria-hidden />
