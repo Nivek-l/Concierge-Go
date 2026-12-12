@@ -61,19 +61,20 @@ export function inferExpectedWaitingMinutes(task: Pick<TaskRow, 'description' | 
 
 export function inferParcelHandling(task: Pick<TaskRow, 'description' | 'additional_instructions'>): 'normal' | 'bulky' | 'fragile' {
   const text = `${task.description} ${task.additional_instructions ?? ''}`.toLowerCase()
-  if (/\b(fragile|breakable|glassware|glass item)\b/.test(text)) return 'fragile'
+  if (/\b(fragile|breakable|glassware|glass item|glass bottle)\b/.test(text)) return 'fragile'
   if (/\b(bulky|heavy|oversized|furniture|large appliance)\b/.test(text)) return 'bulky'
   return 'normal'
 }
 
 export function inferInspectionLevel(task: Pick<TaskRow, 'description' | 'additional_instructions'>): 'basic' | 'standard' | 'extended' {
   const text = `${task.description} ${task.additional_instructions ?? ''}`.toLowerCase()
-  if (/\b(comprehensive|full report|detailed inspection|structural inspection|multiple rooms)\b/.test(text)) return 'extended'
+  if (/\b(comprehensive|full report|detailed inspection|detailed report|structural inspection|multiple rooms)\b/.test(text)) return 'extended'
   if (/\b(photos and video|video report|written report|condition report)\b/.test(text)) return 'standard'
   return 'basic'
 }
 
-export function inferItemCount(task: Pick<TaskRow, 'description'>) {
-  const explicit = task.description.match(/\b(\d{1,3})\s+(?:items?|things?|products?)\b/i)
+export function inferItemCount(task: Pick<TaskRow, 'description' | 'additional_instructions'>) {
+  const text = `${task.description} ${task.additional_instructions ?? ''}`
+  const explicit = text.match(/\b(\d{1,3})\s+(?:items?|things?|products?|bags?|bottles?|packs?|pieces?|units?|cartons?)\b/i)
   return explicit ? Number(explicit[1]) : undefined
 }
