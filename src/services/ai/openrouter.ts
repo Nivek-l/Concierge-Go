@@ -9,7 +9,7 @@ import {
   type TaskInterpretation,
   type TaskInterpreter,
 } from './types'
-import { cleanAiChatHistory, cleanAiChatReply, TOOL_CALL_FALLBACK } from './sanitize'
+import { cleanAiChatHistory, cleanAiChatReply } from './sanitize'
 
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions'
 
@@ -20,7 +20,8 @@ const DRAFT_MODEL =
   process.env.OPENROUTER_DRAFT_MODEL ||
   'nex-agie/nex-n2.5-pro:free'
 
-const TIMEOUT_MS = 25_000
+const TIMEOUT_MS = 12_000
+const MAX_MODEL_ATTEMPTS = 3
 
 const CATEGORY_GUIDE = `
 - documents-administration: collecting/submitting documents, government offices, schools, applications, follow-ups
@@ -127,7 +128,7 @@ function getModelCandidates(primary: string, operation: AiOperation): string[] {
     .map((model) => model.trim())
     .filter(Boolean)
 
-  return [...new Set(configured)]
+  return [...new Set(configured)].slice(0, MAX_MODEL_ATTEMPTS)
 }
 
 function logModelAttempt(
@@ -199,8 +200,7 @@ async function callOpenRouter(
 
       if (!response.ok) {
         throw new Error(
-          'OpenRouter returned ' + response.status + '; type=' + contentType +
-          '; body=' + raw.slice(0, 180),
+          'OpenRouter returned ' + response.status + '; type=' + contentType,
         )
       }
 
@@ -226,7 +226,14 @@ async function callOpenRouter(
     } catch (error) {
       lastError = error
       const message = error instanceof Error ? error.message : 'Unknown provider error'
-      logModelAttempt(operation, model, 'failure', Date.now() - startedAt, message.slice(0, 180))
+      const safeDetail = controller.signal.aborted
+        ? 'request_timeout'
+        : message.includes('returned 429')
+          ? 'rate_limited'
+          : message.includes('returned 401') || message.includes('returned 403')
+            ? 'provider_authentication'
+            : 'provider_or_model_error'
+      logModelAttempt(operation, model, 'failure', Date.now() - startedAt, safeDetail)
     } finally {
       clearTimeout(timeout)
     }
@@ -240,13 +247,18 @@ async function callOpenRouter(
 function parseJsonObject(
   text: string,
 ): Record<string, unknown> {
-  const trimmed = text
+  const cleaned = text
     .trim()
     .replace(/^```(?:json)?/i, '')
     .replace(/```$/, '')
     .trim()
+  const start = cleaned.indexOf('{')
+  const end = cleaned.lastIndexOf('}')
+  if (start < 0 || end <= start) {
+    throw new Error('OpenRouter did not return a JSON object.')
+  }
 
-  const parsed = JSON.parse(trimmed) as unknown
+  const parsed = JSON.parse(cleaned.slice(start, end + 1)) as unknown
 
   if (
     !parsed ||
@@ -287,7 +299,9 @@ export async function chatWithOpenRouter(
     { operation: 'chat' },
   )
 
-  return cleanAiChatReply(reply) || TOOL_CALL_FALLBACK
+  const cleanedReply = cleanAiChatReply(reply)
+  if (!cleanedReply) throw new Error('OpenRouter returned no customer-facing text.')
+  return cleanedReply
 }
 
 function nullableString(
@@ -396,9 +410,11 @@ Resolve relative dates like tomorrow against this date.`,
       ) ?? null,
     preferredDate:
       typeof value.preferredDate === 'string' &&
-      /^\d{4}-\d{2}-\d{2}$/.test(
-        value.preferredDate,
-      )
+      /^\d{4}-\d{2}-\d{2}$/.test(value.preferredDate) &&
+      (() => {
+        const date = new Date(`${value.preferredDate}T00:00:00.000Z`)
+        return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value.preferredDate
+      })()
         ? value.preferredDate
         : null,
     preferredTimeSlot:

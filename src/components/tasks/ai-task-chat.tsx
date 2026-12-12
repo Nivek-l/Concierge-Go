@@ -29,6 +29,8 @@ export function AiTaskChat() {
   const [isSending, setIsSending] = useState(false)
   const [isBuilding, setIsBuilding] = useState(false)
   const [draft, setDraft] = useState<AiTaskDraft | null>(null)
+  const [assistantFallback, setAssistantFallback] = useState(false)
+  const [draftFallback, setDraftFallback] = useState(false)
   const endRef = useRef<HTMLDivElement | null>(null)
 
   const hasCustomerMessage = useMemo(
@@ -61,13 +63,21 @@ export function AiTaskChat() {
         setMessages(cleaned)
       }
     } catch {
-      sessionStorage.removeItem(AI_CHAT_STORAGE_KEY)
+      try {
+        sessionStorage.removeItem(AI_CHAT_STORAGE_KEY)
+      } catch {
+        // Storage may be unavailable in private browsing.
+      }
     }
   }, [])
 
   useEffect(() => {
     if (messages.some((message) => message.role === 'user')) {
-      sessionStorage.setItem(AI_CHAT_STORAGE_KEY, JSON.stringify(messages.slice(-30)))
+      try {
+        sessionStorage.setItem(AI_CHAT_STORAGE_KEY, JSON.stringify(messages.slice(-20)))
+      } catch {
+        // Private browsing or a full session store must not break the chat.
+      }
     }
   }, [messages])
 
@@ -80,6 +90,7 @@ export function AiTaskChat() {
     setMessages(nextMessages)
     setInput('')
     setDraft(null)
+    setDraftFallback(false)
     setIsSending(true)
 
     requestAnimationFrame(() => endRef.current?.scrollIntoView({ behavior: 'smooth' }))
@@ -90,9 +101,10 @@ export function AiTaskChat() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messages: nextMessages }),
       })
-      const body = (await response.json()) as { reply?: string; error?: string }
+      const body = (await response.json()) as { reply?: string; error?: string; fallback?: boolean }
       if (!response.ok || !body.reply) throw new Error(body.error || 'AI response failed.')
 
+      setAssistantFallback(Boolean(body.fallback))
       setMessages((current) => [...current, { role: 'assistant', content: body.reply! }])
       requestAnimationFrame(() => endRef.current?.scrollIntoView({ behavior: 'smooth' }))
     } catch (error) {
@@ -112,8 +124,9 @@ export function AiTaskChat() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messages }),
       })
-      const body = (await response.json()) as { draft?: AiTaskDraft; error?: string }
+      const body = (await response.json()) as { draft?: AiTaskDraft; error?: string; fallback?: boolean }
       if (!response.ok || !body.draft) throw new Error(body.error || 'Could not build the request.')
+      setDraftFallback(Boolean(body.fallback))
       setDraft(body.draft)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'We could not prepare the request.')
@@ -124,8 +137,12 @@ export function AiTaskChat() {
 
   function continueToForm() {
     if (!draft) return
-    sessionStorage.setItem(AI_TASK_DRAFT_STORAGE_KEY, JSON.stringify(draft))
-    router.push('/tasks/new?source=ai')
+    try {
+      sessionStorage.setItem(AI_TASK_DRAFT_STORAGE_KEY, JSON.stringify(draft))
+      router.push('/tasks/new?source=ai')
+    } catch {
+      toast.error('Your browser could not save the request draft. Please allow session storage and try again.')
+    }
   }
 
   return (
@@ -141,6 +158,11 @@ export function AiTaskChat() {
               <p className="mt-0.5 text-xs text-muted-foreground">
                 Chat naturally. You will review everything before submitting.
               </p>
+              {assistantFallback ? (
+                <p className="mt-1 text-xs text-amber-700 dark:text-amber-400" role="status">
+                  Basic assistant mode is active. Your request can still be prepared, but advanced AI is temporarily unavailable.
+                </p>
+              ) : null}
             </div>
           </div>
         </CardHeader>
@@ -243,6 +265,11 @@ export function AiTaskChat() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
+                {draftFallback ? (
+                  <p className="mb-2 text-xs text-amber-700 dark:text-amber-400" role="status">
+                    Prepared using the basic fallback. Please check every field carefully.
+                  </p>
+                ) : null}
                 <p className="font-semibold">{draft.title || 'Untitled request'}</p>
                 <p className="mt-1 text-sm text-muted-foreground">{draft.summary || draft.description}</p>
               </div>

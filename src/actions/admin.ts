@@ -197,9 +197,9 @@ export async function assignAgentAction(
 
     const { data: task } = await supabase
       .from('tasks')
-      .select('id, reference, title, customer_id, status')
+      .select('id, reference, title, customer_id, status, city_id')
       .eq('id', taskId)
-      .maybeSingle<Pick<TaskRow, 'id' | 'reference' | 'title' | 'customer_id' | 'status'>>()
+      .maybeSingle<Pick<TaskRow, 'id' | 'reference' | 'title' | 'customer_id' | 'status' | 'city_id'>>()
 
     if (!task) return actionError(ERROR_MESSAGES.taskNotFound)
 
@@ -223,16 +223,33 @@ export async function assignAgentAction(
       return actionError('Only verified agents can be assigned a task.')
     }
 
+    // Enforce the same city-coverage rule on the server; the admin UI is not
+    // the security boundary and can be bypassed by a crafted request.
+    if (task.city_id) {
+      const { data: serviceAreas, error: areasError } = await supabase
+        .from('agent_service_areas')
+        .select('city_id')
+        .eq('agent_id', agentId)
+        .eq('city_id', task.city_id)
+        .limit(1)
+
+      if (areasError) throw areasError
+      if (!serviceAreas?.length) {
+        return actionError('That agent does not cover the task city.')
+      }
+    }
+
     if (!agent.is_available) {
       return actionError('That agent is currently unavailable for new tasks.')
     }
 
-    const { count: activeCount } = await supabase
+    const { count: activeCount, error: activeCountError } = await supabase
       .from('task_assignments')
       .select('id', { count: 'exact', head: true })
       .eq('agent_id', agentId)
       .eq('status', 'active')
 
+    if (activeCountError) throw activeCountError
     if ((activeCount ?? 0) >= (agent.max_active_tasks as number)) {
       return actionError('That agent is already at their active task limit.')
     }

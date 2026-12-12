@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 
 import { createQuoteAction, type CreateQuoteResult } from '@/actions/admin'
 import { formatNaira } from '@/lib/format'
+import type { PricingDecision } from '@/services/pricing'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -27,6 +28,7 @@ export function QuoteForm({
     confidence?: 'unknown' | 'low' | 'medium' | 'high'
     requiresManualReview?: boolean
     reasons?: string[]
+    snapshot?: PricingDecision
   }
 }) {
   const router = useRouter()
@@ -74,6 +76,41 @@ export function QuoteForm({
         value={String(Boolean(suggested?.requiresManualReview))}
       />
       <FormError message={state && !state.ok ? state.error : null} />
+
+      {suggested?.snapshot ? (
+        <div className="space-y-2 rounded-lg border bg-muted/30 p-3 text-sm">
+          <p className="font-medium">Pricing engine breakdown</p>
+          <div className="flex justify-between gap-3 text-muted-foreground">
+            <span>Task execution estimate</span>
+            <span className="font-medium text-foreground">{formatNaira(suggested.snapshot.executionPriceKobo)}</span>
+          </div>
+          <div className="flex justify-between gap-3 text-muted-foreground">
+            <span>Route fare estimate</span>
+            <span className="font-medium text-foreground">{formatNaira(suggested.snapshot.transportPriceKobo)}</span>
+          </div>
+          {suggested.snapshot.taskExpenseKobo > 0 ? (
+            <div className="flex justify-between gap-3 text-muted-foreground">
+              <span>Task expenses</span>
+              <span className="font-medium text-foreground">{formatNaira(suggested.snapshot.taskExpenseKobo)}</span>
+            </div>
+          ) : null}
+          {suggested.snapshot.paymentHandlingFeeKobo > 0 ? (
+            <div className="flex justify-between gap-3 text-muted-foreground">
+              <span>Payment handling</span>
+              <span className="font-medium text-foreground">{formatNaira(suggested.snapshot.paymentHandlingFeeKobo)}</span>
+            </div>
+          ) : null}
+          <div className="flex justify-between gap-3 border-t pt-2">
+            <span className="font-semibold">Engine estimate</span>
+            <span className="font-semibold">{formatNaira(suggested.snapshot.totalKobo)}</span>
+          </div>
+          {suggested.reasons?.length ? (
+            <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+              {suggested.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
 
       {suggested?.requiresManualReview ? (
         <div className="rounded-lg border border-warning/30 bg-warning-subtle/40 p-3 text-sm">

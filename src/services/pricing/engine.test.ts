@@ -61,3 +61,45 @@ test('does not invent a per-kilometre fare for an unknown route', () => {
   assert.equal(result.confidence, 'unknown')
   assert.equal(result.requiresManualReview, true)
 })
+
+
+test('does not apply a shopping band when item count is unknown', () => {
+  const groceryProfile = { ...profile, category: 'grocery' as const, basePriceKobo: 100_000, quickBandPriceKobo: 25_000 }
+  const result = priceTask({ category: 'grocery', structure: 'one_off', journeys: [] }, groceryProfile)
+  assert.equal(result.executionPriceKobo, 100_000)
+})
+
+test('flags multi-stop work when the stop count is missing', () => {
+  const result = priceTask({ category: 'document', structure: 'multi_stop', journeys: [] }, profile)
+  assert.equal(result.requiresManualReview, true)
+  assert.ok(result.reasons.some((reason) => reason.includes('number of additional stops')))
+})
+
+test('rejects invalid waiting configuration instead of producing an infinite charge', () => {
+  assert.throws(
+    () => priceTask({ category: 'document', structure: 'one_off', expectedWaitingMinutes: 60, journeys: [] }, {
+      ...profile,
+      waitingBlockMinutes: 0,
+    }),
+    /waiting-time settings/,
+  )
+})
+
+test('rejects negative or non-finite route fares', () => {
+  assert.throws(
+    () => priceTask({ category: 'document', structure: 'one_off', journeys: [{ originZoneId: 'a', destinationZoneId: 'b', typicalFareKobo: -100, sampleCount: 5 }] }, profile),
+    /route fare/,
+  )
+})
+
+test('requires manual route review for additional stops without separate route legs', () => {
+  const result = priceTask({
+    category: 'document',
+    structure: 'multi_stop',
+    additionalStops: 2,
+    journeys: [{ originZoneId: 'a', destinationZoneId: 'b', typicalFareKobo: 50_000, sampleCount: 20 }],
+  }, profile)
+
+  assert.equal(result.requiresManualReview, true)
+  assert.ok(result.reasons.some((reason) => reason.includes('each additional stop')))
+})

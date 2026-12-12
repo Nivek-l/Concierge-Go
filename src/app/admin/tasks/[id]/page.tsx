@@ -142,6 +142,7 @@ export default async function AdminTaskDetailPage({
                     confidence: dynamicSuggestion.confidence,
                     requiresManualReview: dynamicSuggestion.requiresManualReview,
                     reasons: dynamicSuggestion.reasons,
+                    snapshot: dynamicSuggestion,
                   } : {
                     serviceFeeNaira: suggested!.serviceFeeKobo / 100,
                     serviceChargeNaira:
@@ -163,6 +164,7 @@ export default async function AdminTaskDetailPage({
                   candidates={candidates}
                   currentAgentId={detail.assignment?.agent_id}
                   agentPayoutKobo={detail.assignment?.agent_payout_kobo ?? acceptedQuote?.agent_payout_kobo}
+                  taskContext={{ urgency: task.urgency, location_area: task.location_area, city_id: task.city_id, requires_proof: task.requires_proof }}
                 />
               </CardContent>
             </Card>
@@ -226,11 +228,39 @@ export default async function AdminTaskDetailPage({
               </dl>
 
               {task.interpretation ? (
-                <div className="flex flex-wrap gap-1.5 border-t pt-4">
-                  <Badge variant="info">AI read: {task.interpretation.task_summary}</Badge>
-                  <Badge variant="neutral">{task.interpretation.complexity} complexity</Badge>
-                  {task.interpretation.requires_proof ? (
-                    <Badge variant="neutral">Proof recommended</Badge>
+                <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="info">
+                      {task.interpretation.provider === 'deterministic' ? 'Rule-based task analysis' : 'AI task analysis'}
+                    </Badge>
+                    <Badge variant="neutral">{task.interpretation.complexity} complexity</Badge>
+                    <Badge variant="neutral">{Math.round(task.interpretation.confidence * 100)}% confidence</Badge>
+                    {task.interpretation.requires_proof ? (
+                      <Badge variant="neutral">Proof recommended</Badge>
+                    ) : null}
+                    {task.interpretation.suggested_urgency !== 'standard' ? (
+                      <Badge variant="warning">Suggested {task.interpretation.suggested_urgency}</Badge>
+                    ) : null}
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold">{task.interpretation.task_summary}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      AI-assisted triage helps operations understand the work before quoting or assigning it.
+                    </p>
+                  </div>
+                  {task.interpretation.suggested_actions?.length ? (
+                    <div>
+                      <p className="text-xs font-semibold">Likely actions</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {task.interpretation.suggested_actions.join(' · ')}
+                      </p>
+                    </div>
+                  ) : null}
+                  {task.interpretation.notes ? (
+                    <div>
+                      <p className="text-xs font-semibold">Operations checks</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{task.interpretation.notes}</p>
+                    </div>
                   ) : null}
                 </div>
               ) : null}

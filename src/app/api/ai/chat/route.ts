@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server'
 
 import { requireCustomerAction } from '@/lib/auth'
+import { getAiProvider } from '@/lib/env'
 import { logError } from '@/lib/errors'
 import { chatWithOpenRouter } from '@/services/ai/openrouter'
-import { cleanAiChatReply, TOOL_CALL_FALLBACK } from '@/services/ai/sanitize'
+import { cleanAiChatReply } from '@/services/ai/sanitize'
+import { fallbackChatReply } from '@/services/ai/fallback'
 import type { AiChatMessage } from '@/services/ai/types'
 
 export const runtime = 'nodejs'
@@ -21,9 +23,9 @@ function sanitizeMessages(value: unknown): AiChatMessage[] {
             typeof (item as { content?: unknown }).content === 'string',
         ),
     )
-    .map((item) => ({ role: item.role, content: item.content.trim().slice(0, 5000) }))
+    .map((item) => ({ role: item.role, content: item.content.trim().slice(0, 4000) }))
     .filter((item) => item.content.length > 0)
-    .slice(-24)
+    .slice(-20)
 }
 
 export async function POST(request: Request) {
@@ -36,8 +38,23 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Send a message to continue.' }, { status: 400 })
     }
 
-    const reply = cleanAiChatReply(await chatWithOpenRouter(messages)) || TOOL_CALL_FALLBACK
-    return NextResponse.json({ reply })
+    if (getAiProvider() === 'openrouter') {
+      try {
+        const reply = cleanAiChatReply(await chatWithOpenRouter(messages))
+        if (!reply) throw new Error('OpenRouter returned no customer-facing text.')
+        return NextResponse.json({ reply, provider: 'openrouter', fallback: false })
+      } catch (error) {
+        logError('api.ai.chat.openrouterFallback', error)
+      }
+    }
+
+    // Keep the request flow usable without pretending a rules-based reply is
+    // the language model. The UI can disclose this fallback to the customer.
+    return NextResponse.json({
+      reply: fallbackChatReply(messages),
+      provider: 'deterministic',
+      fallback: true,
+    })
   } catch (error) {
     logError('api.ai.chat', error)
     return NextResponse.json(

@@ -1,8 +1,9 @@
 import { URGENCY_META } from '@/lib/constants'
 import { createClient } from '@/lib/supabase/server'
+import { logError } from '@/lib/errors'
 import type { PricingProfileRow, TaskCategoryRow, TaskRow, TransportRouteRow, TransportZoneRow } from '@/types/database'
 import { priceTask, type JourneyLegInput, type PricingDecision, type PricingProfile } from './engine'
-import { inferItemCount, inferTaskStructure, pricingCategoryFor } from './task-input'
+import { inferAdditionalStops, inferExpectedWaitingMinutes, inferInspectionLevel, inferItemCount, inferParcelHandling, inferTaskStructure, pricingCategoryFor } from './task-input'
 
 function normalizeArea(value: string | null) {
   return value?.trim().toLowerCase().replace(/\s+/g, ' ') ?? null
@@ -11,11 +12,23 @@ function normalizeArea(value: string | null) {
 function matchZone(zones: TransportZoneRow[], area: string | null) {
   const normalized = normalizeArea(area)
   if (!normalized) return null
-  return zones.find((zone) =>
-    normalized === zone.normalized_name
-    || normalized.includes(zone.normalized_name)
-    || zone.normalized_name.includes(normalized),
-  ) ?? null
+
+  const matches = zones
+    .map((zone) => {
+      const name = normalizeArea(zone.normalized_name)
+      if (!name) return null
+      if (normalized === name) return { zone, score: 10_000 + name.length }
+      if (normalized.includes(name)) return { zone, score: name.length }
+      if (name.includes(normalized)) return { zone, score: normalized.length }
+      return null
+    })
+    .filter((match): match is { zone: TransportZoneRow; score: number } => match !== null)
+    .sort((left, right) => right.score - left.score)
+
+  if (!matches.length) return null
+  // If two zones are equally plausible, do not silently price the wrong route.
+  if (matches[1]?.score === matches[0].score) return null
+  return matches[0].zone
 }
 
 function toProfile(row: PricingProfileRow): PricingProfile {
@@ -44,29 +57,37 @@ export async function estimateTaskPrice(
   const pricingCategory = pricingCategoryFor(category)
   if (!pricingCategory) return null
 
-  const supabase = await createClient()
-  const [{ data: profile }, { data: zones }] = await Promise.all([
+  try {
+    const supabase = await createClient()
+  const [profileResult, zonesResult] = await Promise.all([
     supabase.from('pricing_profiles').select('*').eq('category', pricingCategory).eq('active', true).maybeSingle(),
     task.city_id
       ? supabase.from('transport_zones').select('*').eq('city_id', task.city_id).eq('active', true)
-      : Promise.resolve({ data: [] }),
+      : Promise.resolve({ data: [], error: null }),
   ])
 
+  if (profileResult.error) throw profileResult.error
+  if (zonesResult.error) throw zonesResult.error
+  const profile = profileResult.data
+  const zones = zonesResult.data
   if (!profile) return null
   const typedZones = (zones ?? []) as TransportZoneRow[]
   const origin = matchZone(typedZones, task.location_area)
   const destination = matchZone(typedZones, task.destination_area)
+  const inferredStructure = inferTaskStructure(task)
+  const structure = task.task_structure === 'one_off' ? inferredStructure : task.task_structure
   const journeys: JourneyLegInput[] = []
 
   if (task.destination_required) {
     let route: TransportRouteRow | null = null
     if (origin && destination && origin.id !== destination.id) {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('transport_routes')
         .select('*')
         .eq('origin_zone_id', origin.id)
         .eq('destination_zone_id', destination.id)
         .maybeSingle()
+      if (error) throw error
       route = data as TransportRouteRow | null
     }
     journeys.push({
@@ -77,6 +98,26 @@ export async function estimateTaskPrice(
       highFareKobo: route?.high_fare_kobo ?? null,
       sampleCount: route?.sample_count ?? 0,
     })
+
+    // A return visit is a separate route observation. Never assume the
+    // outbound fare is identical in the opposite direction.
+    if (structure === 'follow_up' && origin && destination && origin.id !== destination.id) {
+      const { data: returnRoute, error: returnRouteError } = await supabase
+        .from('transport_routes')
+        .select('*')
+        .eq('origin_zone_id', destination.id)
+        .eq('destination_zone_id', origin.id)
+        .maybeSingle()
+      if (returnRouteError) throw returnRouteError
+      journeys.push({
+        originZoneId: destination.id,
+        destinationZoneId: origin.id,
+        typicalFareKobo: (returnRoute as TransportRouteRow | null)?.typical_fare_kobo ?? null,
+        lowFareKobo: (returnRoute as TransportRouteRow | null)?.low_fare_kobo ?? null,
+        highFareKobo: (returnRoute as TransportRouteRow | null)?.high_fare_kobo ?? null,
+        sampleCount: (returnRoute as TransportRouteRow | null)?.sample_count ?? 0,
+      })
+    }
   } else {
     // Mobilisation is deliberately an assignment concern. A task with no
     // customer-defined journey receives no invented per-kilometre charge.
@@ -88,22 +129,23 @@ export async function estimateTaskPrice(
     })
   }
 
-  const structure = task.task_structure ?? inferTaskStructure(task)
-  if (structure === 'follow_up') journeys.push(...journeys.map((leg) => ({
-    ...leg,
-    originZoneId: leg.destinationZoneId,
-    destinationZoneId: leg.originZoneId,
-  })))
-
   return priceTask({
     category: pricingCategory,
     structure,
     urgencyMultiplier: URGENCY_META[task.urgency].multiplier,
     itemCount: task.item_count ?? inferItemCount(task),
-    additionalStops: task.additional_stops ?? 0,
-    expectedWaitingMinutes: task.expected_waiting_minutes ?? undefined,
-    parcelHandling: 'normal',
-    inspectionLevel: 'basic',
+    additionalStops: task.additional_stops > 0
+      ? task.additional_stops
+      : inferAdditionalStops(task) ?? 0,
+    expectedWaitingMinutes: task.expected_waiting_minutes ?? inferExpectedWaitingMinutes(task),
+    parcelHandling: inferParcelHandling(task),
+    inspectionLevel: inferInspectionLevel(task),
     journeys,
   }, toProfile(profile as PricingProfileRow))
+  } catch (error) {
+    // The admin screen retains its established manual quote suggestion if the
+    // optional route-pricing tables are unavailable or temporarily fail.
+    logError('pricing.estimateTaskPrice', error, { taskId: task.id, category: pricingCategory })
+    return null
+  }
 }
