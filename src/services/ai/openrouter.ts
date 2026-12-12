@@ -200,8 +200,7 @@ async function callOpenRouter(
 
       if (!response.ok) {
         throw new Error(
-          'OpenRouter returned ' + response.status + '; type=' + contentType +
-          '; body=' + raw.slice(0, 180),
+          'OpenRouter returned ' + response.status + '; type=' + contentType,
         )
       }
 
