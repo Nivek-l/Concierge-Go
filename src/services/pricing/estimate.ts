@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { logError } from '@/lib/errors'
 import type { PricingProfileRow, TaskCategoryRow, TaskRow, TransportRouteRow, TransportZoneRow } from '@/types/database'
 import { priceTask, type JourneyLegInput, type PricingDecision, type PricingProfile } from './engine'
-import { inferItemCount, inferTaskStructure, pricingCategoryFor } from './task-input'
+import { inferAdditionalStops, inferExpectedWaitingMinutes, inferInspectionLevel, inferItemCount, inferParcelHandling, inferTaskStructure, pricingCategoryFor } from './task-input'
 
 function normalizeArea(value: string | null) {
   return value?.trim().toLowerCase().replace(/\s+/g, ' ') ?? null
@@ -107,7 +107,8 @@ export async function estimateTaskPrice(
     })
   }
 
-  const structure = task.task_structure ?? inferTaskStructure(task)
+  const inferredStructure = inferTaskStructure(task)
+  const structure = task.task_structure === 'one_off' ? inferredStructure : task.task_structure
   if (structure === 'follow_up') journeys.push(...journeys.map((leg) => ({
     ...leg,
     originZoneId: leg.destinationZoneId,
@@ -119,10 +120,12 @@ export async function estimateTaskPrice(
     structure,
     urgencyMultiplier: URGENCY_META[task.urgency].multiplier,
     itemCount: task.item_count ?? inferItemCount(task),
-    additionalStops: task.additional_stops ?? 0,
-    expectedWaitingMinutes: task.expected_waiting_minutes ?? undefined,
-    parcelHandling: 'normal',
-    inspectionLevel: 'basic',
+    additionalStops: task.additional_stops > 0
+      ? task.additional_stops
+      : inferAdditionalStops(task) ?? 0,
+    expectedWaitingMinutes: task.expected_waiting_minutes ?? inferExpectedWaitingMinutes(task),
+    parcelHandling: inferParcelHandling(task),
+    inspectionLevel: inferInspectionLevel(task),
     journeys,
   }, toProfile(profile as PricingProfileRow))
   } catch (error) {
