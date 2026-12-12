@@ -11,11 +11,23 @@ function normalizeArea(value: string | null) {
 function matchZone(zones: TransportZoneRow[], area: string | null) {
   const normalized = normalizeArea(area)
   if (!normalized) return null
-  return zones.find((zone) =>
-    normalized === zone.normalized_name
-    || normalized.includes(zone.normalized_name)
-    || zone.normalized_name.includes(normalized),
-  ) ?? null
+
+  const matches = zones
+    .map((zone) => {
+      const name = normalizeArea(zone.normalized_name)
+      if (!name) return null
+      if (normalized === name) return { zone, score: 10_000 + name.length }
+      if (normalized.includes(name)) return { zone, score: name.length }
+      if (name.includes(normalized)) return { zone, score: normalized.length }
+      return null
+    })
+    .filter((match): match is { zone: TransportZoneRow; score: number } => match !== null)
+    .sort((left, right) => right.score - left.score)
+
+  if (!matches.length) return null
+  // If two zones are equally plausible, do not silently price the wrong route.
+  if (matches[1]?.score === matches[0].score) return null
+  return matches[0].zone
 }
 
 function toProfile(row: PricingProfileRow): PricingProfile {
@@ -45,13 +57,17 @@ export async function estimateTaskPrice(
   if (!pricingCategory) return null
 
   const supabase = await createClient()
-  const [{ data: profile }, { data: zones }] = await Promise.all([
+  const [profileResult, zonesResult] = await Promise.all([
     supabase.from('pricing_profiles').select('*').eq('category', pricingCategory).eq('active', true).maybeSingle(),
     task.city_id
       ? supabase.from('transport_zones').select('*').eq('city_id', task.city_id).eq('active', true)
-      : Promise.resolve({ data: [] }),
+      : Promise.resolve({ data: [], error: null }),
   ])
 
+  if (profileResult.error) throw profileResult.error
+  if (zonesResult.error) throw zonesResult.error
+  const profile = profileResult.data
+  const zones = zonesResult.data
   if (!profile) return null
   const typedZones = (zones ?? []) as TransportZoneRow[]
   const origin = matchZone(typedZones, task.location_area)
@@ -61,12 +77,13 @@ export async function estimateTaskPrice(
   if (task.destination_required) {
     let route: TransportRouteRow | null = null
     if (origin && destination && origin.id !== destination.id) {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('transport_routes')
         .select('*')
         .eq('origin_zone_id', origin.id)
         .eq('destination_zone_id', destination.id)
         .maybeSingle()
+      if (error) throw error
       route = data as TransportRouteRow | null
     }
     journeys.push({
