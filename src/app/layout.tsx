@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from 'next'
-import { Montserrat } from 'next/font/google'
 
 import { APP_DESCRIPTION, APP_NAME, APP_TAGLINE } from '@/lib/constants'
 import { getAppUrl } from '@/lib/env'
@@ -8,23 +7,9 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 
 import './globals.css'
 
-// The brand guide specifies a single family, Montserrat, for everything.
-// Two weight ranges cover both roles: regular/medium for body text, and
-// bold/extrabold (already loaded here) for headings and the wordmark.
-const sans = Montserrat({
-  subsets: ['latin'],
-  variable: '--font-sans',
-  display: 'swap',
-  weight: ['400', '500', '600'],
-})
-
-const display = Montserrat({
-  subsets: ['latin'],
-  variable: '--font-display',
-  display: 'swap',
-  weight: ['700', '800'],
-})
-
+// Keep font loading self-contained during production builds. Remote Google
+// Fonts requests can fail in isolated deployment environments, so use a
+// system sans-serif stack rather than making the build depend on network access.
 const appUrl = getAppUrl()
 
 export const metadata: Metadata = {
@@ -81,7 +66,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en-NG" suppressHydrationWarning>
-      <body className={`${sans.variable} ${display.variable} font-sans`}>
+      <body className="font-sans">
         <script dangerouslySetInnerHTML={{ __html: `(function(){try{var t=localStorage.getItem('concierge-theme')||'system';var d=t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);document.documentElement.style.colorScheme=d?'dark':'light'}catch(e){}})()` }} />
         <a
           href="#main"
