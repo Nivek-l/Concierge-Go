@@ -223,25 +223,34 @@ export async function respondToQuoteAction(
     if (!task || task.customer_id !== user.id) return actionError(ERROR_MESSAGES.forbidden)
 
     if (decision === 'accept') {
-      const { error: quoteError } = await supabase
-        .from('task_quotes')
-        .update({ status: 'accepted', responded_at: new Date().toISOString() })
-        .eq('id', quoteId)
+      // Atomically reserve a verified, available Go Agent before the customer
+      // can proceed to payment. The database function locks the task and agent
+      // rows so concurrent quote acceptances cannot double-book an agent.
+      const { data: reservation, error: reservationError } = await supabase.rpc(
+        'reserve_agent_for_payment',
+        { p_task_id: taskId, p_quote_id: quoteId },
+      )
 
-      if (quoteError) throw quoteError
-
-      const { error: taskError } = await supabase
-        .from('tasks')
-        .update({ status: 'awaiting_payment' })
-        .eq('id', taskId)
-
-      if (taskError) throw taskError
+      if (reservationError) {
+        const message = reservationError.message ?? ''
+        if (message.includes('no_verified_agent_available')) {
+          return actionError(
+            'We could not find an available verified Go Agent for this request yet. Your quote is unchanged; our operations team will follow up.',
+          )
+        }
+        if (message.includes('quote_expired')) return actionError(ERROR_MESSAGES.quoteExpired)
+        if (message.includes('quote_not_open')) return actionError(ERROR_MESSAGES.quoteNotOpen)
+        throw reservationError
+      }
 
       await taskEvents.quoteAccepted(task, user.id, quote.total_kobo as number)
 
       revalidatePath(`/tasks/${taskId}`)
       revalidatePath('/dashboard')
-      return actionOk({ status: 'accepted' }, 'Quote accepted. Payment is the next step.')
+      return actionOk(
+        { status: 'accepted' },
+        'Quote accepted and a Go Agent has been reserved for you. Complete payment to confirm the assignment.',
+      )
     }
 
     const { error: declineError } = await supabase
