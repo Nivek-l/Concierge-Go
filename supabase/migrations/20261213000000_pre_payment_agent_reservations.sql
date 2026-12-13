@@ -58,7 +58,7 @@ declare
   candidate record;
   active_count integer;
   reservation_id uuid;
-  reservation_expiry timestamptz := now() + interval '30 minutes';
+  reservation_expiry timestamptz := now() + interval '24 hours';
 begin
   select * into task_row
   from public.tasks
@@ -161,6 +161,7 @@ declare
   agent_name text;
   payout bigint;
   assignment_id uuid;
+  existing_agent_id uuid;
   created boolean := false;
 begin
   if not exists (
@@ -175,7 +176,7 @@ begin
     raise exception 'task_not_found' using errcode = 'P0002';
   end if;
 
-  select ta.id, ta.agent_id into assignment_id, reservation_row.agent_id
+  select ta.id, ta.agent_id into assignment_id, existing_agent_id
   from public.task_assignments ta
   where ta.task_id = p_task_id and ta.status = 'active'
   limit 1;
@@ -183,10 +184,10 @@ begin
   if assignment_id is not null then
     select a.profile_id, p.full_name into agent_profile_id, agent_name
     from public.agents a join public.profiles p on p.id = a.profile_id
-    where a.id = reservation_row.agent_id;
+    where a.id = existing_agent_id;
     return jsonb_build_object(
       'assignment_id', assignment_id,
-      'agent_id', reservation_row.agent_id,
+      'agent_id', existing_agent_id,
       'profile_id', agent_profile_id,
       'agent_name', agent_name,
       'agent_created', false
