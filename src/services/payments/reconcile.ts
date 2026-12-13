@@ -59,10 +59,6 @@ export async function verifyAndRecordPayment(
   const taskId = payment.task_id as string
   const amountKobo = payment.amount_kobo as number
 
-  if (payment.status === 'succeeded') {
-    return { status: 'succeeded', taskId, amountKobo }
-  }
-
   if (payment.status === 'failed' || payment.status === 'abandoned') {
     return { status: 'failed', taskId, amountKobo }
   }
@@ -127,19 +123,23 @@ export async function verifyAndRecordPayment(
     )
   }
 
-  const { error: successError } = await admin
-    .from('payments')
-    .update({
-      status: 'succeeded',
-      channel: verification.channel,
-      paid_at: verification.paidAt ?? new Date().toISOString(),
-      provider_reference: verification.providerReference,
-      provider_payload: providerPayload,
-      failure_reason: null,
-    })
-    .eq('id', payment.id as string)
+  // A succeeded payment can be retried through the callback/webhook. Do not
+  // return early: assignment finalization must also be idempotently completed.
+  if (payment.status !== 'succeeded') {
+    const { error: successError } = await admin
+      .from('payments')
+      .update({
+        status: 'succeeded',
+        channel: verification.channel,
+        paid_at: verification.paidAt ?? new Date().toISOString(),
+        provider_reference: verification.providerReference,
+        provider_payload: providerPayload,
+        failure_reason: null,
+      })
+      .eq('id', payment.id as string)
 
-  if (successError) throw successError
+    if (successError) throw successError
+  }
 
   const { data: task, error: taskError } = await admin
     .from('tasks')
@@ -148,35 +148,49 @@ export async function verifyAndRecordPayment(
     .maybeSingle<Pick<TaskRow, 'id' | 'reference' | 'title' | 'customer_id' | 'status'>>()
 
   if (taskError) throw taskError
+  if (!task) throw new AppError('We could not find the task for this payment.', { code: 'task_not_found' })
 
-  if (task?.status === 'awaiting_payment') {
-    const { data: releasedTask, error: releaseError } = await admin
-      .from('tasks')
-      .update({ status: 'paid', paid_at: new Date().toISOString() })
-      .eq('id', taskId)
-      .eq('status', 'awaiting_payment')
-      .select('id')
+  // The database function converts the reservation into the real assignment
+  // and moves the task to assigned in one transaction. It is safe to retry.
+  const { data: assignmentData, error: assignmentError } = await admin.rpc(
+    'confirm_agent_reservation_for_payment',
+    { p_task_id: taskId },
+  )
+  if (assignmentError) throw assignmentError
+
+  const assignment = assignmentData as {
+    assignment_id: string
+    agent_id: string
+    profile_id: string
+    agent_name: string
+    agent_created: boolean
+  }
+
+  if (task.status === 'awaiting_payment') {
+    const { data: customer, error: customerError } = await admin
+      .from('profiles')
+      .select('email, phone')
+      .eq('id', task.customer_id)
       .maybeSingle()
 
-    if (releaseError) throw releaseError
+    if (customerError) {
+      logError('payments.customerLookup', customerError, { reference, taskId })
+    }
 
-    // Only the request that won the state transition sends notifications.
-    if (releasedTask) {
-      const { data: customer, error: customerError } = await admin
-        .from('profiles')
-        .select('email')
-        .eq('id', task.customer_id)
-        .maybeSingle()
+    await taskEvents.paymentReceived(
+      task,
+      task.customer_id,
+      amountKobo,
+      (customer?.email as string | undefined) ?? null,
+    )
 
-      if (customerError) {
-        logError('payments.customerLookup', customerError, { reference, taskId })
-      }
-
-      await taskEvents.paymentReceived(
+    if (assignment.agent_created) {
+      await taskEvents.agentAssigned(
         task,
         task.customer_id,
-        amountKobo,
-        (customer?.email as string | undefined) ?? null,
+        assignment.profile_id,
+        assignment.agent_name || 'Your Go Agent',
+        (customer?.phone as string | undefined) ?? null,
       )
     }
   }
