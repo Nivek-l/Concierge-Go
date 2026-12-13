@@ -26,7 +26,7 @@ export function PaymentPanel({ taskId, amountKobo }: { taskId: string; amountKob
   return (
     <Card className="border-primary/30 bg-primary-subtle/40">
       <CardHeader>
-        <CardTitle>Pay to release this task</CardTitle>
+        <CardTitle>Confirm your Go Agent</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <p className="text-sm text-muted-foreground">Amount due</p>
@@ -41,8 +41,7 @@ export function PaymentPanel({ taskId, amountKobo }: { taskId: string; amountKob
 
         <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-          Payments are verified on our server before your task is released to a Go Agent. We
-          never take payment status from your browser.
+          A verified Go Agent has been reserved for this task. Your assignment is confirmed after our server verifies your payment.
         </p>
       </CardContent>
     </Card>
