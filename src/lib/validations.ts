@@ -226,7 +226,10 @@ export const createQuoteSchema = z
     additionalFeeNote: optionalText(240),
     notes: optionalText(1000),
     pricingSnapshot: optionalText(10_000),
-    pricingConfidence: z.enum(['unknown', 'low', 'medium', 'high']).optional().nullable(),
+    pricingConfidence: z.preprocess(
+      (value) => value === '' || value === undefined ? null : value,
+      z.enum(['unknown', 'low', 'medium', 'high']).nullable(),
+    ),
     requiresManualReview: z.preprocess(
       (value) => value === 'true' || value === true,
       z.boolean(),
