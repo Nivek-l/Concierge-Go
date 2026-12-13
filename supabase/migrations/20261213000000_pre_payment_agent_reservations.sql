@@ -245,3 +245,27 @@ $$;
 
 revoke all on function public.confirm_agent_reservation_for_payment(uuid) from public, anon, authenticated;
 grant execute on function public.confirm_agent_reservation_for_payment(uuid) to service_role;
+
+
+-- Cancelling an unpaid task must immediately free its reserved agent slot.
+create or replace function public.release_reserved_agent_on_task_cancel()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if new.status = 'cancelled' and old.status is distinct from 'cancelled' then
+    update public.agent_task_reservations
+    set status = 'released'
+    where task_id = new.id and status = 'reserved';
+  end if;
+  return null;
+end;
+$$;
+
+create trigger tasks_release_agent_reservation_on_cancel
+  after update of status on public.tasks
+  for each row execute function public.release_reserved_agent_on_task_cancel();
+
+revoke all on function public.release_reserved_agent_on_task_cancel() from public, anon, authenticated;
