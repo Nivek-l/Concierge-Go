@@ -201,7 +201,7 @@ export async function verifyPaymentAction(
     return actionOk(
       result,
       result.status === 'succeeded'
-        ? 'Payment received. We are assigning a Go Agent.'
+        ? 'Payment received. Your reserved Go Agent is now confirmed.'
         : undefined,
     )
   } catch (error) {
