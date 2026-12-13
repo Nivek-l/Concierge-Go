@@ -142,6 +142,7 @@ begin
 end;
 $$;
 
+revoke all on function public.reserve_agent_for_payment(uuid, uuid) from public, anon;
 grant execute on function public.reserve_agent_for_payment(uuid, uuid) to authenticated;
 
 -- Called only after the payment provider has been verified server-side. This
@@ -242,4 +243,5 @@ begin
 end;
 $$;
 
+revoke all on function public.confirm_agent_reservation_for_payment(uuid) from public, anon, authenticated;
 grant execute on function public.confirm_agent_reservation_for_payment(uuid) to service_role;
