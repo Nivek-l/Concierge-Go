@@ -70,6 +70,33 @@ export async function initiatePaymentAction(
       return actionError('That quote amount is not valid.')
     }
 
+    // Payment is only available while the server-side agent reservation is
+    // valid. Extend it for the checkout window so a slow payment redirect does
+    // not leave the customer paying against an expired reservation.
+    const admin = createAdminClient()
+    const { data: reservation, error: reservationError } = await admin
+      .from('agent_task_reservations')
+      .select('id, expires_at, status')
+      .eq('task_id', taskId)
+      .eq('status', 'reserved')
+      .gt('expires_at', new Date().toISOString())
+      .maybeSingle()
+
+    if (reservationError) throw reservationError
+    if (!reservation) {
+      return actionError(
+        'Your Go Agent reservation has expired. Please contact operations so we can reserve another agent before you pay.',
+      )
+    }
+
+    const { error: extendError } = await admin
+      .from('agent_task_reservations')
+      .update({ expires_at: new Date(Date.now() + 45 * 60 * 1000).toISOString() })
+      .eq('id', reservation.id)
+      .eq('status', 'reserved')
+
+    if (extendError) throw extendError
+
     // Reuse only a recent attempt for the same provider. This prevents a stale
     // Paystack session from retaining an old callback URL after a domain change.
     const { data: existing, error: existingError } = await supabase
@@ -114,7 +141,6 @@ export async function initiatePaymentAction(
       callbackUrl,
     })
 
-    const admin = createAdminClient()
     const { error: insertError } = await admin.from('payments').insert({
       task_id: task.id,
       quote_id: quote.id as string,
