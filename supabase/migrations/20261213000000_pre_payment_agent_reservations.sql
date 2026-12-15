@@ -248,8 +248,8 @@ begin
       a.rating desc,
       a.rating_count desc,
       a.joined_at asc
-    for update of a skip locked
-    limit 1;
+    limit 1
+    for update of a skip locked;
 
     if candidate.id is null then
       update public.tasks
