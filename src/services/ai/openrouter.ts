@@ -321,6 +321,49 @@ function cleanText(
     : ''
 }
 
+function fallbackTaskDraftFromChat(conversation: AiChatMessage[]): AiTaskDraft {
+  const userText = conversation
+    .filter((message) => message.role === 'user')
+    .map((message) => message.content.trim())
+    .filter(Boolean)
+    .join('\n')
+    .slice(0, 3500)
+  const description = userText.length >= 20
+    ? userText
+    : `Customer request: ${userText || 'Please help with an errand.'}`
+  const interpretation = deterministicInterpreter.interpret({
+    description,
+    city: 'Calabar',
+  }) as unknown as TaskInterpretation
+  const destinationRequired = /\b(deliver|bring|drop ?off|take (?:it|this|them) to|send to)\b/i.test(userText)
+
+  const missingFields = ['Exact pickup or starting address']
+  if (destinationRequired) missingFields.push('Destination address')
+  missingFields.push('Preferred date or time, if this request is time-sensitive')
+
+  return {
+    title: cleanText(interpretation.taskSummary, 140) || 'Errand request',
+    description,
+    categorySlug: interpretation.categorySlug in CATEGORY_NAMES
+      ? interpretation.categorySlug
+      : 'other',
+    urgency: interpretation.suggestedUrgency,
+    citySlug: 'calabar',
+    locationAddress: '',
+    locationArea: null,
+    locationLandmark: null,
+    destinationRequired,
+    destinationAddress: null,
+    destinationArea: null,
+    preferredDate: null,
+    preferredTimeSlot: null,
+    budgetNaira: null,
+    additionalInstructions: null,
+    summary: 'A basic request draft was prepared from your messages. Review it and complete the missing details before submitting.',
+    missingFields,
+  }
+}
+
 export async function createTaskDraftFromChat(
   history: AiChatMessage[],
 ): Promise<AiTaskDraft> {
@@ -343,25 +386,39 @@ export async function createTaskDraftFromChat(
     },
   ).format(new Date())
 
-  const raw = await callOpenRouter(
-    [
-      {
-        role: 'system',
-        content: `${DRAFT_SYSTEM_PROMPT}
+  let raw: string
+  try {
+    raw = await callOpenRouter(
+      [
+        {
+          role: 'system',
+          content: `${DRAFT_SYSTEM_PROMPT}
 Current date in Nigeria: ${nigeriaDate}.
 Resolve relative dates like tomorrow against this date.`,
+        },
+        ...conversation,
+      ],
+      {
+        json: true,
+        maxTokens: 1400,
+        model: DRAFT_MODEL,
+        operation: 'draft',
       },
-      ...conversation,
-    ],
-    {
-      json: true,
-      maxTokens: 1400,
-      model: DRAFT_MODEL,
-      operation: 'draft',
-    },
-  )
+    )
+  } catch {
+    // The free-model quota or provider can be unavailable. Keep the request
+    // flow usable and let the customer complete the missing details manually.
+    console.warn('[Concierge Go AI] Draft model unavailable; using deterministic fallback.')
+    return fallbackTaskDraftFromChat(conversation)
+  }
 
-  const value = parseJsonObject(raw)
+  let value: Record<string, unknown>
+  try {
+    value = parseJsonObject(raw)
+  } catch {
+    console.warn('[Concierge Go AI] Draft response was invalid; using deterministic fallback.')
+    return fallbackTaskDraftFromChat(conversation)
+  }
 
   const categorySlug =
     typeof value.categorySlug === 'string' &&
