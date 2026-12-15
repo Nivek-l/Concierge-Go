@@ -288,20 +288,44 @@ export async function chatWithOpenRouter(
       content: message.content.slice(0, 5000),
     }))
 
-  const reply = await callOpenRouter(
-    [
-      {
-        role: 'system',
-        content: CHAT_SYSTEM_PROMPT,
-      },
-      ...safeHistory,
-    ],
-    { operation: 'chat' },
-  )
+  try {
+    const reply = await callOpenRouter(
+      [
+        {
+          role: 'system',
+          content: CHAT_SYSTEM_PROMPT,
+        },
+        ...safeHistory,
+      ],
+      { operation: 'chat' },
+    )
 
-  const cleanedReply = cleanAiChatReply(reply)
-  if (!cleanedReply) throw new Error('OpenRouter returned no customer-facing text.')
-  return cleanedReply
+    const cleanedReply = cleanAiChatReply(reply)
+    if (!cleanedReply) throw new Error('OpenRouter returned no customer-facing text.')
+    return cleanedReply
+  } catch {
+    // Keep the concierge usable during provider outages and free-model quota
+    // limits. This is a guided fallback, not a claim that an AI model replied.
+    const lastUserMessage = safeHistory
+      .filter((message) => message.role === 'user')
+      .at(-1)?.content ?? ''
+    const message = lastUserMessage.toLowerCase()
+
+    if (/grocery|groceries|shopping|buy|purchase|market/.test(message)) {
+      return 'I can help organise that shopping errand. What items should the Go Agent get, and which area or market should they start from?'
+    }
+    if (/document|certificate|transcript|submit|collect.*file|application/.test(message)) {
+      return 'I can help organise the document errand. Which document is involved, and which school, office or address should the Go Agent visit?'
+    }
+    if (/property|apartment|flat|house|land|inspect|inspection/.test(message)) {
+      return 'I can help set up a property verification visit. What is the property address or area, and what would you like the Go Agent to check?'
+    }
+    if (/parcel|package|jumia|pickup|pick up|deliver/.test(message)) {
+      return 'I can help arrange the collection or delivery. Where should the Go Agent pick it up, and where should it be taken?'
+    }
+
+    return 'I can help turn your errand into a request. Tell me what needs to be done and the area or address where the Go Agent should start. I may ask one or two details before preparing your request.'
+  }
 }
 
 function nullableString(
