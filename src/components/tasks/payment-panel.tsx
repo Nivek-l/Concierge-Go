@@ -26,7 +26,7 @@ export function PaymentPanel({ taskId, amountKobo }: { taskId: string; amountKob
   return (
     <Card className="border-primary/30 bg-primary-subtle/40">
       <CardHeader>
-        <CardTitle>Pay to release this task</CardTitle>
+        <CardTitle>Confirm your Go Agent</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <p className="text-sm text-muted-foreground">Amount due</p>
