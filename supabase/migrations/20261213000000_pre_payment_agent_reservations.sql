@@ -163,6 +163,8 @@ declare
   payout bigint;
   assignment_id uuid;
   existing_agent_id uuid;
+  candidate record;
+  active_count integer;
   created boolean := false;
 begin
   if not exists (
@@ -175,6 +177,16 @@ begin
   select * into task_row from public.tasks where id = p_task_id for update;
   if task_row.id is null then
     raise exception 'task_not_found' using errcode = 'P0002';
+  end if;
+
+  -- If the customer cancelled while checkout was still open, do not silently
+  -- resurrect the task. The verified payment is surfaced to operations.
+  if task_row.status = 'cancelled' then
+    return jsonb_build_object(
+      'assignment_created', false,
+      'requires_operations_review', true,
+      'reason', 'task_cancelled_after_payment_started'
+    );
   end if;
 
   select ta.id, ta.agent_id into assignment_id, existing_agent_id
@@ -202,8 +214,87 @@ begin
   limit 1
   for update;
 
-  if reservation_row.id is null then
-    raise exception 'agent_reservation_missing' using errcode = 'P0001';
+  -- A checkout can complete after a reservation expires. Do not assign an
+  -- agent whose slot may already have been offered elsewhere. Try a fresh
+  -- capacity-checked match; if none exists, keep the paid task in operations'
+  -- queue rather than failing reconciliation after money has been captured.
+  if reservation_row.id is null or reservation_row.expires_at <= now() then
+    if reservation_row.id is not null then
+      update public.agent_task_reservations
+      set status = 'expired', updated_at = now()
+      where id = reservation_row.id and status = 'reserved';
+    end if;
+
+    select a.id, a.profile_id, a.max_active_tasks into candidate
+    from public.agents a
+    where a.verification_status = 'verified'
+      and a.is_available = true
+      and (task_row.city_id is null or exists (
+        select 1 from public.agent_service_areas asa
+        where asa.agent_id = a.id and asa.city_id = task_row.city_id
+      ))
+      and (
+        select count(*) from public.task_assignments ta
+        where ta.agent_id = a.id and ta.status = 'active'
+      ) + (
+        select count(*) from public.agent_task_reservations r
+        where r.agent_id = a.id and r.status = 'reserved' and r.expires_at > now()
+      ) < a.max_active_tasks
+    order by
+      (select count(*) from public.task_assignments ta
+       where ta.agent_id = a.id and ta.status = 'active')
+      + (select count(*) from public.agent_task_reservations r
+         where r.agent_id = a.id and r.status = 'reserved' and r.expires_at > now()) asc,
+      a.rating desc,
+      a.rating_count desc,
+      a.joined_at asc
+    for update of a skip locked
+    limit 1;
+
+    if candidate.id is null then
+      update public.tasks
+      set status = 'paid', paid_at = coalesce(paid_at, now())
+      where id = p_task_id and status = 'awaiting_payment';
+      return jsonb_build_object(
+        'assignment_created', false,
+        'requires_operations_review', true,
+        'reason', 'no_agent_available_after_payment'
+      );
+    end if;
+
+    select agent_payout_kobo into payout
+    from public.task_quotes
+    where id = (
+      select id from public.task_quotes
+      where task_id = p_task_id and status = 'accepted'
+      order by created_at desc limit 1
+    );
+
+    insert into public.task_assignments(
+      task_id, agent_id, assigned_by, status, agent_payout_kobo, accepted_at
+    ) values (
+      p_task_id, candidate.id, null, 'active', coalesce(payout, 0), now()
+    ) returning id into assignment_id;
+
+    update public.tasks
+    set status = 'assigned', paid_at = coalesce(paid_at, now()), assigned_at = now()
+    where id = p_task_id;
+
+    update public.agents
+    set accepted_assignments = accepted_assignments + 1
+    where id = candidate.id;
+
+    select p.id, p.full_name into agent_profile_id, agent_name
+    from public.profiles p where p.id = candidate.profile_id;
+
+    return jsonb_build_object(
+      'assignment_id', assignment_id,
+      'agent_id', candidate.id,
+      'profile_id', agent_profile_id,
+      'agent_name', agent_name,
+      'agent_created', true,
+      'fallback_match', true
+    );
   end if;
 
   select a.profile_id, p.full_name into agent_profile_id, agent_name
