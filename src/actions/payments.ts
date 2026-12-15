@@ -80,7 +80,16 @@ export async function initiatePaymentAction(
 
     if (reservationError) throw reservationError
     if (!reservation) {
-      return actionError('Your Go Agent reservation has expired. Please ask operations to refresh your quote before paying.')
+      // Re-reserve against the already accepted quote if a previous hold
+      // expired or a payment attempt failed.
+      const { data: renewedReservation, error: renewError } = await supabase.rpc(
+        'accept_quote_and_reserve_agent',
+        { p_task_id: taskId, p_quote_id: quote.id as string },
+      )
+      if (renewError) throw renewError
+      if (!renewedReservation) {
+        return actionError('We could not reserve a Go Agent for this request. Please try again shortly.')
+      }
     }
 
     // Reuse only a recent attempt for the same provider. This prevents a stale
