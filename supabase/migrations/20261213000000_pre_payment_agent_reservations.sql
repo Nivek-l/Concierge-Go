@@ -58,6 +58,7 @@ declare
   candidate record;
   active_count integer;
   reservation_id uuid;
+  existing_reservation public.agent_task_reservations;
   reservation_expiry timestamptz := now() + interval '24 hours';
 begin
   select * into task_row
@@ -68,7 +69,7 @@ begin
   if task_row.id is null or task_row.customer_id <> auth.uid() then
     raise exception 'forbidden' using errcode = '42501';
   end if;
-  if task_row.status <> 'quoted' then
+  if task_row.status not in ('quoted', 'awaiting_payment') then
     raise exception 'task_not_ready_for_reservation' using errcode = 'P0001';
   end if;
 
@@ -77,7 +78,7 @@ begin
   where id = p_quote_id and task_id = p_task_id
   for update;
 
-  if quote_row.id is null or quote_row.status <> 'sent' then
+  if quote_row.id is null or quote_row.status not in ('sent', 'accepted') then
     raise exception 'quote_not_open' using errcode = 'P0001';
   end if;
   if quote_row.expires_at <= now() then
@@ -87,6 +88,20 @@ begin
   update public.agent_task_reservations
   set status = 'expired'
   where task_id = p_task_id and status = 'reserved' and expires_at <= now();
+
+  -- Idempotent retry: keep a still-valid hold instead of inserting a duplicate.
+  select * into existing_reservation
+  from public.agent_task_reservations
+  where task_id = p_task_id and status = 'reserved' and expires_at > now()
+  for update;
+
+  if existing_reservation.id is not null then
+    return jsonb_build_object(
+      'reservation_id', existing_reservation.id,
+      'agent_id', existing_reservation.agent_id,
+      'expires_at', existing_reservation.expires_at
+    );
+  end if;
 
   for candidate in
     select a.id, a.profile_id, a.max_active_tasks
