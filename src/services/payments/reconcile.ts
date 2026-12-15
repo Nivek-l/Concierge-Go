@@ -2,7 +2,7 @@ import 'server-only'
 
 import { AppError, logError } from '@/lib/errors'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { taskEvents } from '@/services/notifications'
+import { notifyAdmins, taskEvents } from '@/services/notifications'
 import { getPaymentProviderByName } from '@/services/payments'
 import type { Json, PaymentProviderName, TaskRow } from '@/types/database'
 
@@ -158,12 +158,14 @@ export async function verifyAndRecordPayment(
   )
   if (assignmentError) throw assignmentError
 
-  const assignment = assignmentData as {
-    assignment_id: string
-    agent_id: string
-    profile_id: string
-    agent_name: string
-    agent_created: boolean
+  const assignment = (assignmentData ?? {}) as {
+    assignment_id?: string
+    agent_id?: string
+    profile_id?: string
+    agent_name?: string
+    agent_created?: boolean
+    requires_operations_review?: boolean
+    reason?: string
   }
 
   if (task.status === 'awaiting_payment') {
@@ -184,7 +186,7 @@ export async function verifyAndRecordPayment(
       (customer?.email as string | undefined) ?? null,
     )
 
-    if (assignment.agent_created) {
+    if (assignment.agent_created && assignment.profile_id) {
       await taskEvents.agentAssigned(
         task,
         task.customer_id,
@@ -193,6 +195,16 @@ export async function verifyAndRecordPayment(
         (customer?.phone as string | undefined) ?? null,
       )
     }
+  }
+
+  if (assignment.requires_operations_review && task?.status === 'cancelled') {
+    await notifyAdmins({
+      type: 'payment_received',
+      title: 'Payment received for a cancelled task',
+      body: `${task.reference} was cancelled while checkout was in progress, but the payment provider confirmed ${amountKobo} kobo. Review for refund or customer follow-up.`,
+      taskId,
+      link: `/admin/tasks/${taskId}`,
+    })
   }
 
   console.info('[payment:verified]', {
