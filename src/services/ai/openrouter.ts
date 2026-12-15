@@ -321,7 +321,7 @@ function cleanText(
     : ''
 }
 
-function fallbackTaskDraftFromChat(conversation: AiChatMessage[]): AiTaskDraft {
+async function fallbackTaskDraftFromChat(conversation: AiChatMessage[]): Promise<AiTaskDraft> {
   const userText = conversation
     .filter((message) => message.role === 'user')
     .map((message) => message.content.trim())
@@ -331,10 +331,10 @@ function fallbackTaskDraftFromChat(conversation: AiChatMessage[]): AiTaskDraft {
   const description = userText.length >= 20
     ? userText
     : `Customer request: ${userText || 'Please help with an errand.'}`
-  const interpretation = deterministicInterpreter.interpret({
+  const interpretation = await deterministicInterpreter.interpret({
     description,
     city: 'Calabar',
-  }) as unknown as TaskInterpretation
+  })
   const destinationRequired = /\b(deliver|bring|drop ?off|take (?:it|this|them) to|send to)\b/i.test(userText)
 
   const missingFields = ['Exact pickup or starting address']
