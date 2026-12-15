@@ -184,6 +184,7 @@ export async function verifyAndRecordPayment(
       task.customer_id,
       amountKobo,
       (customer?.email as string | undefined) ?? null,
+      Boolean(assignment.agent_created),
     )
 
     if (assignment.agent_created && assignment.profile_id) {
