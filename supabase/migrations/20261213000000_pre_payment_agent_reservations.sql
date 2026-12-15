@@ -59,7 +59,7 @@ declare
   active_count integer;
   reservation_id uuid;
   existing_reservation public.agent_task_reservations;
-  reservation_expiry timestamptz := now() + interval '24 hours';
+  reservation_expiry timestamptz := now() + interval '20 minutes';
 begin
   select * into task_row
   from public.tasks
