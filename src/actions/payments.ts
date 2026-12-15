@@ -70,7 +70,7 @@ export async function initiatePaymentAction(
       return actionError('That quote amount is not valid.')
     }
 
-    const { data: reservation, error: reservationError } = await supabase
+    const { data: reservation, error: reservationError } = await createAdminClient()
       .from('agent_reservations')
       .select('id')
       .eq('task_id', taskId)
