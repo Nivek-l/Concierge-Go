@@ -223,25 +223,26 @@ export async function respondToQuoteAction(
     if (!task || task.customer_id !== user.id) return actionError(ERROR_MESSAGES.forbidden)
 
     if (decision === 'accept') {
-      const { error: quoteError } = await supabase
-        .from('task_quotes')
-        .update({ status: 'accepted', responded_at: new Date().toISOString() })
-        .eq('id', quoteId)
+      // The database function accepts the quote and reserves an eligible,
+      // verified agent in one transaction. No payment can start without a hold.
+      const { data: reservation, error: reservationError } = await supabase.rpc(
+        'accept_quote_and_reserve_agent',
+        { p_task_id: taskId, p_quote_id: quoteId },
+      )
 
-      if (quoteError) throw quoteError
-
-      const { error: taskError } = await supabase
-        .from('tasks')
-        .update({ status: 'awaiting_payment' })
-        .eq('id', taskId)
-
-      if (taskError) throw taskError
+      if (reservationError) throw reservationError
+      if (!reservation) {
+        return actionError('We could not reserve a Go Agent. Please try again shortly.')
+      }
 
       await taskEvents.quoteAccepted(task, user.id, quote.total_kobo as number)
 
       revalidatePath(`/tasks/${taskId}`)
       revalidatePath('/dashboard')
-      return actionOk({ status: 'accepted' }, 'Quote accepted. Payment is the next step.')
+      return actionOk(
+        { status: 'accepted' },
+        'Quote accepted and a Go Agent reserved for 30 minutes. Complete payment to confirm the assignment.',
+      )
     }
 
     const { error: declineError } = await supabase
