@@ -161,7 +161,7 @@ export const taskEvents = {
       profileId: customerId,
       type: 'quote_accepted',
       title: 'Quote accepted — payment is next',
-      body: `Pay ${formatNaira(totalKobo)} to release ${task.reference} to a Go Agent.`,
+      body: `Pay ${formatNaira(totalKobo)} to confirm the Go Agent reserved for ${task.reference}.`,
       taskId: task.id,
       link: taskLink(task.id),
     })
@@ -169,7 +169,7 @@ export const taskEvents = {
     await notifyAdmins({
       type: 'quote_accepted',
       title: 'Quote accepted',
-      body: `${task.reference} — awaiting payment of ${formatNaira(totalKobo)}.`,
+      body: `${task.reference} — a Go Agent is reserved; awaiting payment of ${formatNaira(totalKobo)}.`,
       taskId: task.id,
       link: `/admin/tasks/${task.id}`,
     })
@@ -195,7 +195,7 @@ export const taskEvents = {
       profileId: customerId,
       type: 'payment_received',
       title: 'Payment received',
-      body: `We have your ${formatNaira(amountKobo)} for ${task.reference}. We are assigning a Go Agent now.`,
+      body: `We have received your ${formatNaira(amountKobo)} for ${task.reference}. Your reserved Go Agent is being confirmed.`,
       taskId: task.id,
       link: taskLink(task.id),
       channels: ['email'],
@@ -205,7 +205,7 @@ export const taskEvents = {
     await notifyAdmins({
       type: 'payment_received',
       title: 'Task paid — needs an agent',
-      body: `${task.reference} — ${formatNaira(amountKobo)} received. Assign a verified Go Agent.`,
+      body: `${task.reference} — ${formatNaira(amountKobo)} received. Check the confirmed assignment.`,
       taskId: task.id,
       link: `/admin/tasks/${task.id}`,
     })
