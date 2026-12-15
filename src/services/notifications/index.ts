@@ -161,7 +161,7 @@ export const taskEvents = {
       profileId: customerId,
       type: 'quote_accepted',
       title: 'Quote accepted — payment is next',
-      body: `Pay ${formatNaira(totalKobo)} to release ${task.reference} to a Go Agent.`,
+      body: `Pay ${formatNaira(totalKobo)} within 20 minutes to confirm the Go Agent reserved for ${task.reference}.`,
       taskId: task.id,
       link: taskLink(task.id),
     })
@@ -169,7 +169,7 @@ export const taskEvents = {
     await notifyAdmins({
       type: 'quote_accepted',
       title: 'Quote accepted',
-      body: `${task.reference} — awaiting payment of ${formatNaira(totalKobo)}.`,
+      body: `${task.reference} — a Go Agent is reserved for 20 minutes; awaiting payment of ${formatNaira(totalKobo)}.`,
       taskId: task.id,
       link: `/admin/tasks/${task.id}`,
     })
