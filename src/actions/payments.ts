@@ -89,9 +89,15 @@ export async function initiatePaymentAction(
       )
     }
 
+    const checkoutHoldUntil = new Date(
+      Math.max(
+        Date.parse(reservation.expires_at as string),
+        Date.now() + 45 * 60 * 1000,
+      ),
+    ).toISOString()
     const { error: extendError } = await admin
       .from('agent_task_reservations')
-      .update({ expires_at: new Date(Date.now() + 45 * 60 * 1000).toISOString() })
+      .update({ expires_at: checkoutHoldUntil })
       .eq('id', reservation.id)
       .eq('status', 'reserved')
 
