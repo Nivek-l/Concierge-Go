@@ -91,6 +91,14 @@ export async function verifyAndRecordPayment(
 
     if (updateError) throw updateError
 
+    if (verification.status === 'failed') {
+      const { error: releaseError } = await admin.rpc('release_task_agent_reservation', {
+        p_task_id: taskId,
+        p_reason: verification.failureReason ?? 'Payment verification failed.',
+      })
+      if (releaseError) logError('payments.releaseReservation', releaseError, { taskId, reference })
+    }
+
     return {
       status: verification.status === 'pending' ? 'pending' : 'failed',
       taskId,
@@ -141,6 +149,14 @@ export async function verifyAndRecordPayment(
 
   if (successError) throw successError
 
+  // Convert the pre-payment hold into a normal active assignment only
+  // after the provider has verified the exact captured amount.
+  const { data: confirmedAgent, error: assignmentError } = await admin.rpc(
+    'confirm_task_agent_reservation',
+    { p_task_id: taskId },
+  )
+  if (assignmentError) throw assignmentError
+
   const { data: task, error: taskError } = await admin
     .from('tasks')
     .select('id, reference, title, customer_id, status')
@@ -149,35 +165,48 @@ export async function verifyAndRecordPayment(
 
   if (taskError) throw taskError
 
-  if (task?.status === 'awaiting_payment') {
-    const { data: releasedTask, error: releaseError } = await admin
-      .from('tasks')
-      .update({ status: 'paid', paid_at: new Date().toISOString() })
-      .eq('id', taskId)
-      .eq('status', 'awaiting_payment')
-      .select('id')
+  if (task) {
+    const { data: customer, error: customerError } = await admin
+      .from('profiles')
+      .select('email')
+      .eq('id', task.customer_id)
       .maybeSingle()
 
-    if (releaseError) throw releaseError
+    if (customerError) {
+      logError('payments.customerLookup', customerError, { reference, taskId })
+    }
 
-    // Only the request that won the state transition sends notifications.
-    if (releasedTask) {
-      const { data: customer, error: customerError } = await admin
-        .from('profiles')
-        .select('email')
-        .eq('id', task.customer_id)
-        .maybeSingle()
+    await taskEvents.paymentReceived(
+      task,
+      task.customer_id,
+      amountKobo,
+      (customer?.email as string | undefined) ?? null,
+    )
 
-      if (customerError) {
-        logError('payments.customerLookup', customerError, { reference, taskId })
+    if (confirmedAgent && typeof confirmedAgent === 'object') {
+      const assigned = confirmedAgent as {
+        agent_profile_id?: string
+        agent_name?: string
+        customer_phone?: string | null
       }
-
-      await taskEvents.paymentReceived(
-        task,
-        task.customer_id,
-        amountKobo,
-        (customer?.email as string | undefined) ?? null,
-      )
+      if (assigned.agent_profile_id) {
+        await taskEvents.agentAssigned(
+          task,
+          task.customer_id,
+          assigned.agent_profile_id,
+          assigned.agent_name ?? 'Your Go Agent',
+          assigned.customer_phone ?? null,
+        )
+      }
+    } else if (task.status === 'awaiting_payment') {
+      // A payment arriving after the reservation expired is not discarded.
+      // Keep it paid for manual operations reassignment and never invent an agent.
+      const { error: paidError } = await admin
+        .from('tasks')
+        .update({ status: 'paid', paid_at: new Date().toISOString() })
+        .eq('id', taskId)
+        .eq('status', 'awaiting_payment')
+      if (paidError) throw paidError
     }
   }
 
