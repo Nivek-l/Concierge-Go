@@ -41,8 +41,9 @@ export function PaymentPanel({ taskId, amountKobo }: { taskId: string; amountKob
 
         <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-          Payments are verified on our server before your task is released to a Go Agent. We
-          never take payment status from your browser.
+          A Go Agent has been reserved for your request. Once payment is verified on our server,
+          the assignment is confirmed and the agent is notified. We never trust payment status
+          supplied by your browser.
         </p>
       </CardContent>
     </Card>
