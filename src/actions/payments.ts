@@ -70,6 +70,19 @@ export async function initiatePaymentAction(
       return actionError('That quote amount is not valid.')
     }
 
+    const { data: reservation, error: reservationError } = await supabase
+      .from('agent_reservations')
+      .select('id')
+      .eq('task_id', taskId)
+      .eq('status', 'reserved')
+      .gt('reserved_until', new Date().toISOString())
+      .maybeSingle()
+
+    if (reservationError) throw reservationError
+    if (!reservation) {
+      return actionError('Your Go Agent reservation has expired. Please ask operations to refresh your quote before paying.')
+    }
+
     // Reuse only a recent attempt for the same provider. This prevents a stale
     // Paystack session from retaining an old callback URL after a domain change.
     const { data: existing, error: existingError } = await supabase
