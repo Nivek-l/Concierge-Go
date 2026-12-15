@@ -161,7 +161,7 @@ export const taskEvents = {
       profileId: customerId,
       type: 'quote_accepted',
       title: 'Quote accepted — payment is next',
-      body: `Pay ${formatNaira(totalKobo)} within 20 minutes to confirm the Go Agent reserved for ${task.reference}.`,
+      body: `Pay ${formatNaira(totalKobo)} within 20 minutes to confirm this reservation. If it expires, we will try to reserve another available Go Agent before payment.`,
       taskId: task.id,
       link: taskLink(task.id),
     })
