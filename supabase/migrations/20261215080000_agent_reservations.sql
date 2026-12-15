@@ -55,7 +55,7 @@ begin
   if not found or v_task.customer_id <> v_customer_id then
     raise exception 'Task not found or access denied.';
   end if;
-  if v_task.status not in ('quoted', 'under_review', 'submitted') then
+  if v_task.status not in ('quoted', 'under_review', 'submitted', 'awaiting_payment') then
     raise exception 'This task is no longer accepting a quote.';
   end if;
 
@@ -64,7 +64,7 @@ begin
   where id = p_quote_id and task_id = p_task_id
   for update;
 
-  if not found or v_quote.status <> 'sent' then
+  if not found or v_quote.status not in ('sent', 'accepted') then
     raise exception 'This quote is no longer available.';
   end if;
   if v_quote.expires_at <= v_now then
