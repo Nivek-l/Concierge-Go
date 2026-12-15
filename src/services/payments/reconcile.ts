@@ -135,7 +135,7 @@ export async function verifyAndRecordPayment(
     )
   }
 
-  const { error: successError } = await admin
+  const { data: recordedPayment, error: successError } = await admin
     .from('payments')
     .update({
       status: 'succeeded',
@@ -146,8 +146,26 @@ export async function verifyAndRecordPayment(
       failure_reason: null,
     })
     .eq('id', payment.id as string)
+    .in('status', ['pending', 'processing'])
+    .select('id')
+    .maybeSingle()
 
   if (successError) throw successError
+  // Callback and webhook can arrive together. Only the request that wins this
+  // compare-and-set may confirm the reservation and send notifications.
+  if (!recordedPayment) {
+    const { data: latestPayment, error: latestError } = await admin
+      .from('payments')
+      .select('status')
+      .eq('id', payment.id as string)
+      .maybeSingle()
+    if (latestError) throw latestError
+    return {
+      status: latestPayment?.status === 'succeeded' ? 'succeeded' : 'pending',
+      taskId,
+      amountKobo,
+    }
+  }
 
   // Convert the pre-payment hold into a normal active assignment only
   // after the provider has verified the exact captured amount.
