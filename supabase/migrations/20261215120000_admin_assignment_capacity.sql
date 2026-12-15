@@ -56,6 +56,13 @@ begin
     raise exception 'agent_unavailable_or_unverified' using errcode = 'P0001';
   end if;
 
+  if task_row.city_id is not null and not exists (
+    select 1 from public.agent_service_areas asa
+    where asa.agent_id = p_agent_id and asa.city_id = task_row.city_id
+  ) then
+    raise exception 'agent_does_not_cover_task_city' using errcode = 'P0001';
+  end if;
+
   select * into existing_assignment
   from public.task_assignments
   where task_id = p_task_id and status = 'active'
