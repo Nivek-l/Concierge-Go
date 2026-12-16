@@ -94,13 +94,10 @@ export function TaskLiveMap({
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<LeafletMap | null>(null)
   const markerRef = useRef<CircleMarker | null>(null)
-  const customerMarkerRef = useRef<CircleMarker | null>(null)
   const routeLayerRef = useRef<Polyline | null>(null)
   const fittedRouteRef = useRef(false)
   const routeRequestRef = useRef(0)
   const [location, setLocation] = useState(initialLocation)
-  const [customerLocation, setCustomerLocation] = useState<Coordinate | null>(null)
-  const [customerLocationMessage, setCustomerLocationMessage] = useState('Your location is not shared.')
   const [routeSummary, setRouteSummary] = useState<RouteSummary | null>(null)
   const [routeLoading, setRouteLoading] = useState(false)
   const [routeMessage, setRouteMessage] = useState('Waiting for a live location update.')
@@ -177,42 +174,11 @@ export function TaskLiveMap({
       mapRef.current?.remove()
       mapRef.current = null
       markerRef.current = null
-      customerMarkerRef.current = null
       routeLayerRef.current = null
       fittedRouteRef.current = false
     }
   }, [destination, initialLocation, pickup, target])
 
-  // Customer location is opt-in and remains local to this browser session.
-  // It provides context; the agent route still targets the task location.
-  useEffect(() => {
-    if (!customerLocation || !mapRef.current) return
-    void import('leaflet').then((leaflet) => {
-      const point: [number, number] = [customerLocation.latitude, customerLocation.longitude]
-      if (customerMarkerRef.current) customerMarkerRef.current.setLatLng(point)
-      else {
-        customerMarkerRef.current = leaflet.circleMarker(point, {
-          radius: 8, color: '#ffffff', weight: 3, fillColor: '#16a6a0', fillOpacity: 1,
-        }).bindTooltip('Your location').addTo(mapRef.current!)
-      }
-    })
-  }, [customerLocation])
-
-  function showCustomerLocation() {
-    if (!navigator.geolocation) {
-      setCustomerLocationMessage('Location is not supported by this browser.')
-      return
-    }
-    setCustomerLocationMessage('Requesting your location permission…')
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setCustomerLocation({ latitude: position.coords.latitude, longitude: position.coords.longitude })
-        setCustomerLocationMessage('Your location is shown on this map only.')
-      },
-      () => setCustomerLocationMessage('Location permission was not granted.'),
-      { enableHighAccuracy: true, timeout: 12_000, maximumAge: 30_000 },
-    )
-  }
   useEffect(() => {
     if (!location || !mapRef.current) return
     void import('leaflet').then((leaflet) => {
@@ -344,6 +310,24 @@ export function TaskLiveMap({
   const eta = routeSummary?.durationSeconds ?? null
   const arrivalTime = eta ? new Date(Date.now() + eta * 1000) : null
 
+  function recenterMap() {
+    if (routeLayerRef.current) {
+      mapRef.current?.fitBounds(routeLayerRef.current.getBounds(), {
+        paddingTopLeft: [32, 88],
+        paddingBottomRight: [32, 180],
+        maxZoom: 16,
+      })
+      return
+    }
+    if (location) mapRef.current?.setView([location.latitude, location.longitude], 15)
+    else if (target) {
+      mapRef.current?.setView(
+        [target.coordinate.latitude, target.coordinate.longitude],
+        15,
+      )
+    }
+  }
+
   return (
     <section
       className="relative isolate min-h-[31rem] overflow-hidden rounded-[1.75rem] border bg-muted shadow-sm sm:min-h-[36rem]"
@@ -376,9 +360,9 @@ export function TaskLiveMap({
 
       <button
         type="button"
-        onClick={showCustomerLocation}
+        onClick={recenterMap}
         className="absolute right-3 top-20 z-[500] grid min-h-11 min-w-11 place-items-center rounded-full border bg-background text-foreground shadow-md transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-95 sm:right-4 sm:top-24"
-        aria-label="Show your location on the map"
+        aria-label="Recenter route on map"
       >
         <LocateFixed className="h-5 w-5" aria-hidden />
       </button>
@@ -417,13 +401,6 @@ export function TaskLiveMap({
           </div>
         </dl>
 
-        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-[11px] text-muted-foreground">
-          <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#5965f2]" /> Go Agent</span>
-          <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#0b2d6b]" /> Task location</span>
-          {destination ? <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#f59e0b]" /> Destination</span> : null}
-          <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#16a6a0]" /> You</span>
-        </div>
-        <p className="mt-2 text-[11px] text-muted-foreground">{customerLocationMessage}</p>
         <div className="mt-3 flex min-w-0 items-start gap-2 text-xs text-muted-foreground">
           <Route className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
           <span className="min-w-0 flex-1">{routeLoading ? 'Updating route…' : routeMessage}</span>
