@@ -23,7 +23,7 @@ import { MessageThread } from '@/components/tasks/message-thread'
 import { PaymentPanel } from '@/components/tasks/payment-panel'
 import { ProofReviewPanel } from '@/components/tasks/proof-review-panel'
 import { QuotePanel } from '@/components/tasks/quote-panel'
-import { TaskTimeline } from '@/components/tasks/task-timeline'
+import { TaskProgressStepper } from '@/components/tasks/task-progress-stepper'
 import { TaskLiveMap } from '@/components/tasks/task-live-map'
 
 const CANCELLABLE = ['draft', 'submitted', 'under_review', 'quoted', 'awaiting_payment']
@@ -84,6 +84,8 @@ export default async function TaskDetailPage({
 
       <StatusExplainer status={task.status} />
 
+      <TaskProgressStepper status={task.status} />
+
       {dispute ? (
         <Card className="border-destructive/30 bg-destructive-subtle/40">
           <CardContent className="flex items-start gap-3 pt-5">
@@ -112,6 +114,41 @@ export default async function TaskDetailPage({
           ) : null}
 
           {task.status === 'awaiting_confirmation' ? <ProofReviewPanel taskId={id} /> : null}
+
+          {agent ? (
+            <Card>
+              <CardContent className="flex flex-col gap-4 pt-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-center gap-3">
+                  <Avatar className="h-14 w-14">
+                    <AvatarImage src={agent.avatar_url ?? undefined} alt="" />
+                    <AvatarFallback>{initials(agent.full_name)}</AvatarFallback>
+                  </Avatar>
+                  <div className="min-w-0">
+                    <p className="text-xs text-muted-foreground">Your Go Agent</p>
+                    <p className="truncate text-base font-semibold">{agent.full_name}</p>
+                    <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <Star className="h-3 w-3 fill-warning text-warning" aria-hidden />
+                      {agent.rating.toFixed(1)} ({agent.rating_count}) · {agent.completed_tasks} completed
+                    </p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  {agent.phone ? (
+                    <Button asChild size="sm" variant="outline">
+                      <a href={`tel:${agent.phone}`}>
+                        <Phone className="mr-1.5 h-4 w-4" aria-hidden /> Call
+                      </a>
+                    </Button>
+                  ) : null}
+                  <Button asChild size="sm" variant="outline">
+                    <a href="#task-messages">
+                      <MessageSquare className="mr-1.5 h-4 w-4" aria-hidden /> Message
+                    </a>
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          ) : null}
 
           {['assigned', 'en_route', 'arrived', 'in_progress', 'awaiting_confirmation'].includes(task.status) ? (
             <TaskLiveMap
@@ -230,49 +267,7 @@ export default async function TaskDetailPage({
         </div>
 
         <div className="space-y-6">
-          {agent ? (
-            <Card>
-              <CardHeader>
-                <CardTitle>Your Go Agent</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="flex items-center gap-3">
-                  <Avatar className="h-12 w-12">
-                    <AvatarImage src={agent.avatar_url ?? undefined} alt="" />
-                    <AvatarFallback>{initials(agent.full_name)}</AvatarFallback>
-                  </Avatar>
-                  <div>
-                    <p className="text-sm font-semibold">{agent.full_name}</p>
-                    <p className="flex items-center gap-1 text-xs text-muted-foreground">
-                      <Star className="h-3 w-3 fill-warning text-warning" aria-hidden />
-                      {agent.rating.toFixed(1)} ({agent.rating_count}) ·{' '}
-                      {agent.completed_tasks} completed
-                    </p>
-                  </div>
-                </div>
-                {agent.phone ? (
-                  <a
-                    href={`tel:${agent.phone}`}
-                    className="mt-3 flex items-center gap-2 text-sm text-primary hover:underline"
-                  >
-                    <Phone className="h-3.5 w-3.5" aria-hidden />
-                    {formatPhone(agent.phone)}
-                  </a>
-                ) : null}
-              </CardContent>
-            </Card>
-          ) : null}
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Timeline</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <TaskTimeline status={task.status} history={detail.history} />
-            </CardContent>
-          </Card>
-
-          <Card>
+          <Card id="task-messages">
             <CardHeader className="flex-row items-center gap-2 space-y-0">
               <MessageSquare className="h-4 w-4 text-muted-foreground" aria-hidden />
               <CardTitle className="text-base">Messages</CardTitle>
