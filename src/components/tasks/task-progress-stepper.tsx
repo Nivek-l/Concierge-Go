@@ -9,7 +9,7 @@ const STEPS: { label: string; statuses: TaskStatus[] }[] = [
   { label: 'Paid', statuses: ['awaiting_payment', 'paid'] },
   { label: 'Agent assigned', statuses: ['assigned'] },
   { label: 'On the way', statuses: ['en_route', 'arrived', 'in_progress'] },
-  { label: 'Completed', statuses: ['awaiting_confirmation', 'completed'] },
+  { label: 'Confirmation', statuses: ['awaiting_confirmation', 'completed'] },
 ]
 
 export function TaskProgressStepper({ status }: { status: TaskStatus }) {
@@ -38,7 +38,7 @@ export function TaskProgressStepper({ status }: { status: TaskStatus }) {
         <div>
           <p className="text-sm font-semibold">Your task progress</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            {currentIndex >= 0 ? STEPS[currentIndex].label : 'Preparing your request'}
+            {status === 'awaiting_confirmation' ? 'Waiting for your confirmation' : currentIndex >= 0 ? STEPS[currentIndex].label : 'Preparing your request'}
           </p>
         </div>
         <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
@@ -51,7 +51,7 @@ export function TaskProgressStepper({ status }: { status: TaskStatus }) {
           const done = currentIndex > index || status === 'completed'
           const current = currentIndex === index
           return (
-            <li key={step.label} className="flex min-w-[5.25rem] flex-1 flex-col items-center">
+            <li key={step.label === 'Confirmation' && status === 'awaiting_confirmation' ? 'Your confirmation' : step.label} className="flex min-w-[5.25rem] flex-1 flex-col items-center">
               <div className="flex w-full items-center">
                 {index > 0 ? (
                   <span className={cn('h-0.5 flex-1', done || current ? 'bg-primary' : 'bg-border')} />
