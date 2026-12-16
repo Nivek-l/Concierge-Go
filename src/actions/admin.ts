@@ -197,9 +197,9 @@ export async function assignAgentAction(
 
     const { data: task } = await supabase
       .from('tasks')
-      .select('id, reference, title, customer_id, status, city_id')
+      .select('id, reference, title, customer_id, status')
       .eq('id', taskId)
-      .maybeSingle<Pick<TaskRow, 'id' | 'reference' | 'title' | 'customer_id' | 'status' | 'city_id'>>()
+      .maybeSingle<Pick<TaskRow, 'id' | 'reference' | 'title' | 'customer_id' | 'status'>>()
 
     if (!task) return actionError(ERROR_MESSAGES.taskNotFound)
 
@@ -211,111 +211,60 @@ export async function assignAgentAction(
       )
     }
 
-    const { data: agent } = await supabase
-      .from('agents')
-      .select('id, profile_id, verification_status, is_available, max_active_tasks')
-      .eq('id', agentId)
-      .maybeSingle()
+    // The database transaction locks the agent row and counts both active
+    // assignments and unexpired reservations before committing the assignment.
+    const { data, error } = await supabase.rpc('admin_assign_task_agent', {
+      p_task_id: taskId,
+      p_agent_id: agentId,
+      p_admin_id: admin.id,
+      p_note: note ?? null,
+    })
 
-    if (!agent) return actionError(ERROR_MESSAGES.agentUnavailable)
-
-    if (agent.verification_status !== 'verified') {
-      return actionError('Only verified agents can be assigned a task.')
-    }
-
-    // Enforce the same city-coverage rule on the server; the admin UI is not
-    // the security boundary and can be bypassed by a crafted request.
-    if (task.city_id) {
-      const { data: serviceAreas, error: areasError } = await supabase
-        .from('agent_service_areas')
-        .select('city_id')
-        .eq('agent_id', agentId)
-        .eq('city_id', task.city_id)
-        .limit(1)
-
-      if (areasError) throw areasError
-      if (!serviceAreas?.length) {
+    if (error) {
+      const message = error.message ?? ''
+      if (message.includes('agent_at_capacity')) {
+        return actionError('That agent is already at their active task limit, including reserved work.')
+      }
+      if (message.includes('agent_does_not_cover_task_city')) {
         return actionError('That agent does not cover the task city.')
       }
+      if (message.includes('agent_unavailable_or_unverified')) {
+        return actionError('Only available, verified agents can be assigned.')
+      }
+      throw error
     }
 
-    if (!agent.is_available) {
-      return actionError('That agent is currently unavailable for new tasks.')
+    const assignment = data as {
+      assignment_id?: string
+      agent_profile_id?: string
+      agent_name?: string
+      customer_phone?: string | null
+      already_assigned?: boolean
+    } | null
+
+    if (!assignment?.assignment_id || !assignment.agent_profile_id) {
+      throw new Error('The assignment transaction did not return an agent.')
     }
 
-    const { count: activeCount, error: activeCountError } = await supabase
-      .from('task_assignments')
-      .select('id', { count: 'exact', head: true })
-      .eq('agent_id', agentId)
-      .eq('status', 'active')
-
-    if (activeCountError) throw activeCountError
-    if ((activeCount ?? 0) >= (agent.max_active_tasks as number)) {
-      return actionError('That agent is already at their active task limit.')
+    if (!assignment.already_assigned) {
+      await taskEvents.agentAssigned(
+        task,
+        task.customer_id,
+        assignment.agent_profile_id,
+        assignment.agent_name ?? 'Your Go Agent',
+        assignment.customer_phone ?? null,
+      )
     }
-
-    // Release any existing active assignment first — the partial unique index
-    // permits only one.
-    await supabase
-      .from('task_assignments')
-      .update({
-        status: 'reassigned',
-        released_at: new Date().toISOString(),
-        release_reason: note ?? 'Reassigned by operations.',
-      })
-      .eq('task_id', taskId)
-      .eq('status', 'active')
-
-    const { data: quote } = await supabase
-      .from('task_quotes')
-      .select('agent_payout_kobo')
-      .eq('task_id', taskId)
-      .eq('status', 'accepted')
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle()
-
-    const { data: assignment, error } = await supabase
-      .from('task_assignments')
-      .insert({
-        task_id: taskId,
-        agent_id: agentId,
-        assigned_by: admin.id,
-        status: 'active',
-        agent_payout_kobo: (quote?.agent_payout_kobo as number | undefined) ?? 0,
-        accepted_at: new Date().toISOString(),
-      })
-      .select('id')
-      .single()
-
-    if (error) throw error
-
-    const { error: statusError } = await supabase
-      .from('tasks')
-      .update({ status: 'assigned', assigned_at: new Date().toISOString() })
-      .eq('id', taskId)
-
-    if (statusError) throw statusError
-
-    const [{ data: agentProfile }, { data: customer }] = await Promise.all([
-      supabase.from('profiles').select('full_name').eq('id', agent.profile_id as string).maybeSingle(),
-      supabase.from('profiles').select('phone').eq('id', task.customer_id).maybeSingle(),
-    ])
-
-    await taskEvents.agentAssigned(
-      task,
-      task.customer_id,
-      agent.profile_id as string,
-      (agentProfile?.full_name as string | undefined) ?? 'Your Go Agent',
-      (customer?.phone as string | undefined) ?? null,
-    )
 
     revalidatePath(`/admin/tasks/${taskId}`)
     revalidatePath('/admin')
     revalidatePath(`/tasks/${taskId}`)
     revalidatePath('/agent')
 
-    return actionOk({ assignmentId: assignment.id as string }, 'Go Agent assigned.')
+    return actionOk(
+      { assignmentId: assignment.assignment_id },
+      assignment.already_assigned ? 'That Go Agent is already assigned.' : 'Go Agent assigned.',
+    )
   } catch (error) {
     logError('admin.assignAgent', error, { taskId, agentId })
     return actionError(toUserMessage(error, 'We could not assign that agent.'))

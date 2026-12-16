@@ -161,7 +161,7 @@ export const taskEvents = {
       profileId: customerId,
       type: 'quote_accepted',
       title: 'Quote accepted — payment is next',
-      body: `Pay ${formatNaira(totalKobo)} to release ${task.reference} to a Go Agent.`,
+      body: `Pay ${formatNaira(totalKobo)} within 20 minutes to confirm this reservation. If it expires, we will try to reserve another available Go Agent before payment.`,
       taskId: task.id,
       link: taskLink(task.id),
     })
@@ -169,7 +169,7 @@ export const taskEvents = {
     await notifyAdmins({
       type: 'quote_accepted',
       title: 'Quote accepted',
-      body: `${task.reference} — awaiting payment of ${formatNaira(totalKobo)}.`,
+      body: `${task.reference} — a Go Agent is reserved for 20 minutes; awaiting payment of ${formatNaira(totalKobo)}.`,
       taskId: task.id,
       link: `/admin/tasks/${task.id}`,
     })
@@ -190,12 +190,15 @@ export const taskEvents = {
     customerId: string,
     amountKobo: number,
     customerEmail?: string | null,
+    agentAssigned = false,
   ) {
     await notify({
       profileId: customerId,
       type: 'payment_received',
       title: 'Payment received',
-      body: `We have your ${formatNaira(amountKobo)} for ${task.reference}. We are assigning a Go Agent now.`,
+      body: agentAssigned
+        ? `We have your ${formatNaira(amountKobo)} for ${task.reference}. Your reserved Go Agent is confirmed and has been notified.`
+        : `We have your ${formatNaira(amountKobo)} for ${task.reference}. Operations is arranging an available Go Agent now.`,
       taskId: task.id,
       link: taskLink(task.id),
       channels: ['email'],
@@ -204,8 +207,10 @@ export const taskEvents = {
 
     await notifyAdmins({
       type: 'payment_received',
-      title: 'Task paid — needs an agent',
-      body: `${task.reference} — ${formatNaira(amountKobo)} received. Assign a verified Go Agent.`,
+      title: agentAssigned ? 'Task paid and agent assigned' : 'Task paid — needs an agent',
+      body: agentAssigned
+        ? `${task.reference} — ${formatNaira(amountKobo)} received and the reserved agent assignment is active.`
+        : `${task.reference} — ${formatNaira(amountKobo)} received. Assign a verified Go Agent.`,
       taskId: task.id,
       link: `/admin/tasks/${task.id}`,
     })

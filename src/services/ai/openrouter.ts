@@ -288,20 +288,44 @@ export async function chatWithOpenRouter(
       content: message.content.slice(0, 5000),
     }))
 
-  const reply = await callOpenRouter(
-    [
-      {
-        role: 'system',
-        content: CHAT_SYSTEM_PROMPT,
-      },
-      ...safeHistory,
-    ],
-    { operation: 'chat' },
-  )
+  try {
+    const reply = await callOpenRouter(
+      [
+        {
+          role: 'system',
+          content: CHAT_SYSTEM_PROMPT,
+        },
+        ...safeHistory,
+      ],
+      { operation: 'chat' },
+    )
 
-  const cleanedReply = cleanAiChatReply(reply)
-  if (!cleanedReply) throw new Error('OpenRouter returned no customer-facing text.')
-  return cleanedReply
+    const cleanedReply = cleanAiChatReply(reply)
+    if (!cleanedReply) throw new Error('OpenRouter returned no customer-facing text.')
+    return cleanedReply
+  } catch {
+    // Keep the concierge usable during provider outages and free-model quota
+    // limits. This is a guided fallback, not a claim that an AI model replied.
+    const lastUserMessage = safeHistory
+      .filter((message) => message.role === 'user')
+      .at(-1)?.content ?? ''
+    const message = lastUserMessage.toLowerCase()
+
+    if (/grocery|groceries|shopping|buy|purchase|market/.test(message)) {
+      return 'I can help organise that shopping errand. What items should the Go Agent get, and which area or market should they start from?'
+    }
+    if (/document|certificate|transcript|submit|collect.*file|application/.test(message)) {
+      return 'I can help organise the document errand. Which document is involved, and which school, office or address should the Go Agent visit?'
+    }
+    if (/property|apartment|flat|house|land|inspect|inspection/.test(message)) {
+      return 'I can help set up a property verification visit. What is the property address or area, and what would you like the Go Agent to check?'
+    }
+    if (/parcel|package|jumia|pickup|pick up|deliver/.test(message)) {
+      return 'I can help arrange the collection or delivery. Where should the Go Agent pick it up, and where should it be taken?'
+    }
+
+    return 'I can help turn your errand into a request. Tell me what needs to be done and the area or address where the Go Agent should start. I may ask one or two details before preparing your request.'
+  }
 }
 
 function nullableString(
@@ -319,6 +343,49 @@ function cleanText(
   return typeof value === 'string'
     ? value.trim().slice(0, max)
     : ''
+}
+
+async function fallbackTaskDraftFromChat(conversation: AiChatMessage[]): Promise<AiTaskDraft> {
+  const userText = conversation
+    .filter((message) => message.role === 'user')
+    .map((message) => message.content.trim())
+    .filter(Boolean)
+    .join('\n')
+    .slice(0, 3500)
+  const description = userText.length >= 20
+    ? userText
+    : `Customer request: ${userText || 'Please help with an errand.'}`
+  const interpretation = await deterministicInterpreter.interpret({
+    description,
+    city: 'Calabar',
+  })
+  const destinationRequired = /\b(deliver|bring|drop ?off|take (?:it|this|them) to|send to)\b/i.test(userText)
+
+  const missingFields = ['Exact pickup or starting address']
+  if (destinationRequired) missingFields.push('Destination address')
+  missingFields.push('Preferred date or time, if this request is time-sensitive')
+
+  return {
+    title: cleanText(interpretation.taskSummary, 140) || 'Errand request',
+    description,
+    categorySlug: interpretation.categorySlug in CATEGORY_NAMES
+      ? interpretation.categorySlug
+      : 'other',
+    urgency: interpretation.suggestedUrgency,
+    citySlug: 'calabar',
+    locationAddress: '',
+    locationArea: null,
+    locationLandmark: null,
+    destinationRequired,
+    destinationAddress: null,
+    destinationArea: null,
+    preferredDate: null,
+    preferredTimeSlot: null,
+    budgetNaira: null,
+    additionalInstructions: null,
+    summary: 'A basic request draft was prepared from your messages. Review it and complete the missing details before submitting.',
+    missingFields,
+  }
 }
 
 export async function createTaskDraftFromChat(
@@ -343,25 +410,39 @@ export async function createTaskDraftFromChat(
     },
   ).format(new Date())
 
-  const raw = await callOpenRouter(
-    [
-      {
-        role: 'system',
-        content: `${DRAFT_SYSTEM_PROMPT}
+  let raw: string
+  try {
+    raw = await callOpenRouter(
+      [
+        {
+          role: 'system',
+          content: `${DRAFT_SYSTEM_PROMPT}
 Current date in Nigeria: ${nigeriaDate}.
 Resolve relative dates like tomorrow against this date.`,
+        },
+        ...conversation,
+      ],
+      {
+        json: true,
+        maxTokens: 1400,
+        model: DRAFT_MODEL,
+        operation: 'draft',
       },
-      ...conversation,
-    ],
-    {
-      json: true,
-      maxTokens: 1400,
-      model: DRAFT_MODEL,
-      operation: 'draft',
-    },
-  )
+    )
+  } catch {
+    // The free-model quota or provider can be unavailable. Keep the request
+    // flow usable and let the customer complete the missing details manually.
+    console.warn('[Concierge Go AI] Draft model unavailable; using deterministic fallback.')
+    return fallbackTaskDraftFromChat(conversation)
+  }
 
-  const value = parseJsonObject(raw)
+  let value: Record<string, unknown>
+  try {
+    value = parseJsonObject(raw)
+  } catch {
+    console.warn('[Concierge Go AI] Draft response was invalid; using deterministic fallback.')
+    return fallbackTaskDraftFromChat(conversation)
+  }
 
   const categorySlug =
     typeof value.categorySlug === 'string' &&
