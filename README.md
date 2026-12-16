@@ -4,7 +4,7 @@
 
 Concierge Go is a Calabar-first digital concierge that helps people delegate everyday real-world tasks to local Go Agents. It is designed for more than parcel delivery: customers can request errands, document collection and submission, shopping, property checks and other on-the-ground services through one organised workflow.
 
-**Live application:** https://conciergego.vercel.app
+**Live application:** https://theconciergego.com
 
 ## The problem
 
