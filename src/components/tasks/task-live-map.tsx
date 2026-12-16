@@ -344,24 +344,6 @@ export function TaskLiveMap({
   const eta = routeSummary?.durationSeconds ?? null
   const arrivalTime = eta ? new Date(Date.now() + eta * 1000) : null
 
-  function recenterMap() {
-    if (routeLayerRef.current) {
-      mapRef.current?.fitBounds(routeLayerRef.current.getBounds(), {
-        paddingTopLeft: [32, 88],
-        paddingBottomRight: [32, 180],
-        maxZoom: 16,
-      })
-      return
-    }
-    if (location) mapRef.current?.setView([location.latitude, location.longitude], 15)
-    else if (target) {
-      mapRef.current?.setView(
-        [target.coordinate.latitude, target.coordinate.longitude],
-        15,
-      )
-    }
-  }
-
   return (
     <section
       className="relative isolate min-h-[31rem] overflow-hidden rounded-[1.75rem] border bg-muted shadow-sm sm:min-h-[36rem]"
